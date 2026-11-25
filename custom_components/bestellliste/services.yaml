@@ -1,0 +1,38 @@
+abgleich_starten:
+
+lauf_fertig:
+  fields:
+    ergebnis:
+      example: 2 neue Bestellungen, 4 Statusänderungen
+      selector:
+        text:
+    fehler:
+      selector:
+        text:
+    neu:
+      selector:
+        number:
+          min: 0
+          max: 100000
+          mode: box
+    geaendert:
+      selector:
+        number:
+          min: 0
+          max: 100000
+          mode: box
+
+schluessel_vorbereiten:
+
+schluessel_setzen:
+  fields:
+    id:
+      required: true
+      selector:
+        text:
+    wert:
+      required: true
+      selector:
+        text:
+
+schluessel_entfernen:

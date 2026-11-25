@@ -1,0 +1,14 @@
+{
+  "domain": "bestellliste",
+  "name": "Bestellliste",
+  "codeowners": ["@bryce2071"],
+  "config_flow": true,
+  "dependencies": ["frontend", "http"],
+  "documentation": "https://github.com/bryce2071/PeBs_ha_orderlist",
+  "integration_type": "service",
+  "iot_class": "cloud_push",
+  "issue_tracker": "https://github.com/bryce2071/PeBs_ha_orderlist/issues",
+  "requirements": [],
+  "single_config_entry": true,
+  "version": "1.4.0"
+}

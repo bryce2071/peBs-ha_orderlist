@@ -1,0 +1,110 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Bestellliste einrichten",
+        "description": "Die Liste selbst füllt eine geplante Claude-Aufgabe aus deinem Postfach (Vorlage im Repo unter docs/). Hier trägst du ein, welche Aufgabe der Knopf ⟳ in der Karte sofort starten soll – alles ist optional und lässt sich später unter „Konfigurieren“ ändern. Liegt schon ein Start-Schlüssel aus der früheren Pyscript-Fassung in /config/bestellliste/, wird er übernommen.",
+        "data": {
+          "routine_id": "Aufgaben-ID (trig_…)",
+          "token": "Start-Schlüssel (API-Token der Aufgabe)",
+          "plan": "Uhrzeit des planmäßigen Laufs"
+        },
+        "data_description": {
+          "routine_id": "Steht in der Adresse der Aufgabe auf {routinen} (…/routines/trig_…). Die ganze Adresse einfügen geht auch.",
+          "token": "Beginnt mit sk-ant-. In {routinen} die Aufgabe öffnen → Bearbeiten → „Add another trigger“ → API → „Generate token“. Wird nur einmal angezeigt; geht auch später in den Einstellungen der Karte.",
+          "plan": "Nur zur Anzeige in der Karte, z. B. 02:47."
+        }
+      }
+    },
+    "error": {
+      "pyscript_aktiv": "Die Pyscript-Fassung (pyscript/bestellliste.py) läuft noch. Bitte die Datei zuerst entfernen oder umbenennen und Pyscript neu laden, sonst schreiben beide in dieselben Dateien.",
+      "routine_ungueltig": "Das sieht nicht nach einer Aufgaben-ID aus – sie beginnt mit trig_.",
+      "token_ungueltig": "Der Start-Schlüssel sieht nicht richtig aus – er beginnt mit sk-ant- und enthält nur Buchstaben, Ziffern, - und _."
+    },
+    "abort": {
+      "already_configured": "Die Bestellliste ist schon eingerichtet.",
+      "single_instance_allowed": "Die Bestellliste ist schon eingerichtet."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Bestellliste",
+        "description": "Start-Schlüssel: {schluessel}. Ein neuer ersetzt den bisherigen; leer lassen = unverändert.",
+        "data": {
+          "routine_id": "Aufgaben-ID (trig_…)",
+          "token": "Neuer Start-Schlüssel",
+          "token_entfernen": "Start-Schlüssel entfernen",
+          "plan": "Uhrzeit des planmäßigen Laufs",
+          "max_stunde": "Höchstens Starts pro Stunde",
+          "max_tag": "Höchstens Starts in 24 Stunden",
+          "laufzeit_min": "Ein Lauf gilt so lange als laufend"
+        },
+        "data_description": {
+          "routine_id": "Steht in der Adresse der Aufgabe auf {routinen} (…/routines/trig_…).",
+          "token": "Beginnt mit sk-ant- (API-Token der Aufgabe).",
+          "token_entfernen": "Danach läuft der Abgleich nur noch planmäßig.",
+          "plan": "Nur zur Anzeige in der Karte, z. B. 02:47.",
+          "max_stunde": "Bremse für den Knopf ⟳ (die Schnittstelle erlaubt 30 Starts pro Stunde).",
+          "max_tag": "Bremse für den Knopf ⟳.",
+          "laufzeit_min": "Meldet sich ein Lauf so lange nicht zurück, zeigt die Karte „hat sich nicht zurückgemeldet“."
+        }
+      }
+    },
+    "error": {
+      "pyscript_aktiv": "Die Pyscript-Fassung (pyscript/bestellliste.py) läuft noch. Bitte die Datei zuerst entfernen oder umbenennen und Pyscript neu laden.",
+      "routine_ungueltig": "Das sieht nicht nach einer Aufgaben-ID aus – sie beginnt mit trig_.",
+      "token_ungueltig": "Der Start-Schlüssel sieht nicht richtig aus – er beginnt mit sk-ant- und enthält nur Buchstaben, Ziffern, - und _."
+    }
+  },
+  "services": {
+    "abgleich_starten": {
+      "name": "Abgleich jetzt starten",
+      "description": "Startet die geplante Claude-Aufgabe sofort (Knopf ⟳ der Karte). Braucht Aufgaben-ID und Start-Schlüssel. Läuft schon ein Abgleich, passiert nichts. Antwort: ok, status (gestartet, laeuft, aus, bremse, fehler), gestartet, sitzung, fehler."
+    },
+    "lauf_fertig": {
+      "name": "Lauf fertig",
+      "description": "Meldet das Ende eines Abgleich-Laufs (ruft die geplante Aufgabe am Ende jedes Laufs auf) und setzt letzten Lauf, Ergebnis und Fehler im Sensor sensor.bestellliste_abgleich.",
+      "fields": {
+        "ergebnis": {
+          "name": "Ergebnis",
+          "description": "Kurzes Ergebnis, z. B. „2 neue Bestellungen, 4 Statusänderungen“."
+        },
+        "fehler": {
+          "name": "Fehler",
+          "description": "Leer oder kurzer Fehlertext."
+        },
+        "neu": {
+          "name": "Neue Zeilen",
+          "description": "Anzahl neuer Zeilen."
+        },
+        "geaendert": {
+          "name": "Statusänderungen",
+          "description": "Anzahl Zeilen mit Statusänderung."
+        }
+      }
+    },
+    "schluessel_vorbereiten": {
+      "name": "Token-Eingabe vorbereiten",
+      "description": "Nur für die Karte: liefert einen Einmalschlüssel (5 Minuten gültig, einmal verwendbar), mit dem die Karte den Start-Schlüssel verschlüsselt an „Start-Schlüssel speichern“ schickt."
+    },
+    "schluessel_setzen": {
+      "name": "Start-Schlüssel speichern",
+      "description": "Nur für die Karte: speichert den Start-Schlüssel, verschlüsselt übertragen (Base64 von Token XOR Einmalschlüssel). Er landet nur in /config/bestellliste/sofort.json (Rechte 600); die Antwort enthält ihn nie.",
+      "fields": {
+        "id": {
+          "name": "Kennung",
+          "description": "Kennung des Einmalschlüssels."
+        },
+        "wert": {
+          "name": "Verschlüsselter Schlüssel",
+          "description": "Base64 von Token XOR Einmalschlüssel."
+        }
+      }
+    },
+    "schluessel_entfernen": {
+      "name": "Start-Schlüssel entfernen",
+      "description": "Löscht den gespeicherten Start-Schlüssel; danach läuft der Abgleich nur noch planmäßig."
+    }
+  }
+}

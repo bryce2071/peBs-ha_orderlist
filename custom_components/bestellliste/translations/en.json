@@ -1,0 +1,110 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Set up Bestellliste (order list)",
+        "description": "The list itself is filled by a scheduled Claude task that reads your mailbox (template in the repository under docs/). Here you enter which task the ⟳ button in the card starts right away – everything is optional and can be changed later under “Configure”. An existing start key from the former Pyscript version in /config/bestellliste/ is taken over.",
+        "data": {
+          "routine_id": "Task ID (trig_…)",
+          "token": "Start key (API token of the task)",
+          "plan": "Time of the scheduled run"
+        },
+        "data_description": {
+          "routine_id": "Part of the task's address on {routinen} (…/routines/trig_…). Pasting the whole address works too.",
+          "token": "Starts with sk-ant-. In {routinen} open the task → Edit → “Add another trigger” → API → “Generate token”. Shown only once; can also be entered later in the card settings.",
+          "plan": "Display only, e.g. 02:47."
+        }
+      }
+    },
+    "error": {
+      "pyscript_aktiv": "The Pyscript version (pyscript/bestellliste.py) is still running. Remove or rename the file and reload Pyscript first, otherwise both write to the same files.",
+      "routine_ungueltig": "This does not look like a task ID – it starts with trig_.",
+      "token_ungueltig": "The start key does not look right – it starts with sk-ant- and only contains letters, digits, - and _."
+    },
+    "abort": {
+      "already_configured": "Bestellliste is already set up.",
+      "single_instance_allowed": "Bestellliste is already set up."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Bestellliste",
+        "description": "Start key: {schluessel}. A new one replaces the current one; leave empty to keep it.",
+        "data": {
+          "routine_id": "Task ID (trig_…)",
+          "token": "New start key",
+          "token_entfernen": "Remove start key",
+          "plan": "Time of the scheduled run",
+          "max_stunde": "Maximum starts per hour",
+          "max_tag": "Maximum starts in 24 hours",
+          "laufzeit_min": "A run counts as running for"
+        },
+        "data_description": {
+          "routine_id": "Part of the task's address on {routinen} (…/routines/trig_…).",
+          "token": "Starts with sk-ant- (API token of the task).",
+          "token_entfernen": "Afterwards the sync only runs on schedule.",
+          "plan": "Display only, e.g. 02:47.",
+          "max_stunde": "Limit for the ⟳ button (the API allows 30 starts per hour).",
+          "max_tag": "Limit for the ⟳ button.",
+          "laufzeit_min": "If a run does not report back within this time, the card shows “did not report back”."
+        }
+      }
+    },
+    "error": {
+      "pyscript_aktiv": "The Pyscript version (pyscript/bestellliste.py) is still running. Remove or rename the file and reload Pyscript first.",
+      "routine_ungueltig": "This does not look like a task ID – it starts with trig_.",
+      "token_ungueltig": "The start key does not look right – it starts with sk-ant- and only contains letters, digits, - and _."
+    }
+  },
+  "services": {
+    "abgleich_starten": {
+      "name": "Start sync now",
+      "description": "Starts the scheduled Claude task right away (⟳ button of the card). Needs task ID and start key. Does nothing while a sync is running. Response: ok, status (gestartet, laeuft, aus, bremse, fehler), gestartet, sitzung, fehler."
+    },
+    "lauf_fertig": {
+      "name": "Run finished",
+      "description": "Reports the end of a sync run (called by the scheduled task at the end of every run) and sets last run, result and error in sensor.bestellliste_abgleich.",
+      "fields": {
+        "ergebnis": {
+          "name": "Result",
+          "description": "Short result, e.g. “2 new orders, 4 status changes”."
+        },
+        "fehler": {
+          "name": "Error",
+          "description": "Empty or a short error text."
+        },
+        "neu": {
+          "name": "New rows",
+          "description": "Number of new rows."
+        },
+        "geaendert": {
+          "name": "Status changes",
+          "description": "Number of rows with a status change."
+        }
+      }
+    },
+    "schluessel_vorbereiten": {
+      "name": "Prepare key input",
+      "description": "For the card only: returns a one-time key (valid for 5 minutes, single use) the card uses to send the start key encrypted to “Save start key”."
+    },
+    "schluessel_setzen": {
+      "name": "Save start key",
+      "description": "For the card only: saves the start key, transferred encrypted (Base64 of token XOR one-time key). It is only stored in /config/bestellliste/sofort.json (mode 600); the response never contains it.",
+      "fields": {
+        "id": {
+          "name": "ID",
+          "description": "ID of the one-time key."
+        },
+        "wert": {
+          "name": "Encrypted key",
+          "description": "Base64 of token XOR one-time key."
+        }
+      }
+    },
+    "schluessel_entfernen": {
+      "name": "Remove start key",
+      "description": "Deletes the stored start key; afterwards the sync only runs on schedule."
+    }
+  }
+}
