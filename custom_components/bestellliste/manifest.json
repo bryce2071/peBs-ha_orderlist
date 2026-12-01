@@ -1,6 +1,6 @@
 {
   "domain": "bestellliste",
-  "name": "Bestellliste",
+  "name": "peBs Bestellliste",
   "codeowners": ["@bryce2071"],
   "config_flow": true,
   "dependencies": ["frontend", "http"],
