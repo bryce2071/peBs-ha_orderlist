@@ -57,7 +57,7 @@ damit in jedem Backup, aber nie in diesem Repository.
 ## Installation
 
 1. **Einstellungen → Marketplace → Über Link hinzufügen** und
-   `https://github.com/bryce2071/PeBs_ha_orderlist` eintragen (Typ *Integration*), dann **Bestellliste**
+   `https://github.com/bryce2071/peBs-ha_orderlist` eintragen (Typ *Integration*), dann **Bestellliste**
    installieren und Home Assistant neu starten.
 2. **Einstellungen → Geräte & Dienste → Integration hinzufügen → Bestellliste**. Der Dialog fragt (alles
    optional, später unter *Konfigurieren* änderbar):
