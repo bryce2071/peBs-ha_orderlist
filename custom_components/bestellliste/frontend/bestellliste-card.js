@@ -1,6 +1,6 @@
 /*
  * bestellliste-card – Bestellübersicht für Home Assistant (Dashboard „Bestellungen“)
- * Version 1.5.2
+ * Version 1.6.0
  *
  * Die Daten stehen NICHT in dieser Datei, sondern in der Kartenkonfiguration des
  * Dashboards (nur mit Anmeldung abrufbar). Eine Zeile je Artikel:
@@ -46,7 +46,7 @@
  * (gleicher Betrag, bis 90 Tage danach) und zeigt, ob das Geld zurück ist, noch fehlt oder gar nicht abgebucht wurde.
  */
 (() => {
-  const VERSION = '1.5.2';
+  const VERSION = '1.6.0';
   const inHA = () => !!document.querySelector('home-assistant');
   const TAG = 'bestellliste-card';
   if (customElements.get(TAG)) return;
@@ -557,6 +557,15 @@
     .o-tl { margin-right: 2px; font-size: 13px; }
     .more { all: unset; cursor: pointer; box-sizing: border-box; display: block; width: 100%; padding: 10px; border-radius: 10px; text-align: center; font-size: 14px; font-weight: 500; color: var(--primary-color); }
     .more:hover { background: var(--secondary-background-color, rgba(127,127,127,.1)); }
+    details.pebs-hilfe { border: 1px dashed var(--divider-color, rgba(127,127,127,.35)); border-radius: 10px; padding: 6px 10px; margin: 0 0 12px; }
+    details.pebs-hilfe > summary { cursor: pointer; list-style: none; display: flex; gap: 6px; align-items: center; color: var(--primary-color); font-size: 13px; font-weight: 500; }
+    details.pebs-hilfe > summary::-webkit-details-marker { display: none; }
+    details.pebs-hilfe > summary ha-icon { --mdc-icon-size: 18px; flex: none; }
+    details.pebs-hilfe .pebs-hilfe-pfeil { margin-left: auto; transition: transform .2s; }
+    details.pebs-hilfe[open] .pebs-hilfe-pfeil { transform: rotate(180deg); }
+    .pebs-hilfe-text { font-size: 13px; line-height: 1.45; padding-top: 6px; color: var(--primary-text-color); }
+    .pebs-hilfe-text ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 5px; }
+    .pebs-hilfe-text p { margin: 6px 0 0; } .pebs-hilfe-text b { font-weight: 600; }
     .none, .empty { padding: 32px 16px; text-align: center; color: var(--secondary-text-color); }
     .empty ha-icon { --mdc-icon-size: 40px; }
     .empty-title { margin: 8px 0 4px; font-size: 16px; font-weight: 600; color: var(--primary-text-color); }
@@ -864,7 +873,8 @@
       head.innerHTML = `<div class="top"><div class="title">${esc(title)}</div><div class="top-r"><span class="meta">${esc(this._standText())}</span><span class="sync-slot">${this._syncBtnHtml(canEdit)}</span>${canEdit ? `<button type="button" class="icon-btn" data-act="settings" aria-label="Einstellungen" title="Einstellungen" aria-expanded="${this._settings ? 'true' : 'false'}"><ha-icon icon="mdi:cog-outline"></ha-icon></button>` : ''}</div></div>
         <div class="sync-line-slot">${canEdit ? this._syncLineHtml() : ''}</div>
         ${m ? `<div class="msg ${m.kind}" role="status">${esc(m.text)}</div>` : ''}
-        ${this._settings ? this._settingsHtml() : ''}`;
+        ${this._settings ? this._settingsHtml() : ''}
+        ${this._hilfeAllgemein()}`;
     }
 
     // ---- Abgleich mit Gmail (Knopf ⟳, Sensor der Integration „Bestellliste“ bzw. aus pyscript/bestellliste.py)
@@ -1201,10 +1211,59 @@
       const rows = this._rows.filter((r) => matches(r, this._f));
       this._lastRows = rows;
       if (!rows.length) {
-        content.innerHTML = `<div class="none">${this._f.q ? `Keine Treffer für „${esc(this._f.q)}“.` : 'Keine Bestellungen für diese Filter.'}</div>`;
+        content.innerHTML = `${this._hilfeAnsicht()}<div class="none">${this._f.q ? `Keine Treffer für „${esc(this._f.q)}“.` : 'Keine Bestellungen für diese Filter.'}</div>`;
         return;
       }
-      content.innerHTML = this._view === 'list' ? this._listHtml(rows) : this._overviewHtml(rows);
+      content.innerHTML = this._hilfeAnsicht() + (this._view === 'list' ? this._listHtml(rows) : this._overviewHtml(rows));
+    }
+
+    // ---- Zugeklappte Erklärungen; ob offen oder zu, bleibt beim Neuzeichnen erhalten. Leere Punkte fallen weg.
+
+    _hilfe(key, titel, punkte, nachsatz = '') {
+      if (!this._hilfeOffen) {
+        this._hilfeOffen = new Set();
+        const wurzel = this.shadowRoot || this;
+        // Der Klick merkt den neuen Zustand sofort (falls gleich neu gezeichnet wird), „toggle“ gleicht danach ab.
+        wurzel.addEventListener('click', (ev) => {
+          const d = ev.target.closest && ev.target.closest('summary') ? ev.target.closest('summary').parentElement : null;
+          if (d && d.dataset && d.dataset.hilfe) { if (d.open) this._hilfeOffen.delete(d.dataset.hilfe); else this._hilfeOffen.add(d.dataset.hilfe); }
+        }, true);
+        wurzel.addEventListener('toggle', (ev) => {
+          const d = ev.target;
+          if (d && d.dataset && d.dataset.hilfe) { if (d.open) this._hilfeOffen.add(d.dataset.hilfe); else this._hilfeOffen.delete(d.dataset.hilfe); }
+        }, true);
+      }
+      return `<details class="pebs-hilfe" data-hilfe="${key}"${this._hilfeOffen.has(key) ? ' open' : ''}><summary><ha-icon icon="mdi:help-circle-outline"></ha-icon><span>${titel}</span><ha-icon class="pebs-hilfe-pfeil" icon="mdi:chevron-down"></ha-icon></summary><div class="pebs-hilfe-text"><ul>${punkte.filter(Boolean).map((p) => `<li>${p}</li>`).join('')}</ul>${nachsatz ? `<p>${nachsatz}</p>` : ''}</div></details>`;
+    }
+
+    _hilfeAllgemein() {
+      const st = this._syncState();
+      const a = (st && st.a) || {};
+      return this._hilfe('allgemein', 'Wichtig zu wissen', [
+        'Die Liste füllt eine geplante Claude-Aufgabe: Sie liest dein Gmail-Postfach und trägt neue Bestellungen, Versand, Zustellung, Stornos, Rücksendungen, Erstattungen und Abo-Abbuchungen ein – eine Zeile je Artikel.',
+        st && `Der Knopf ⟳ oben startet den Abgleich sofort (einmalig den Start-Schlüssel in den Einstellungen eintragen), danach lädt die Liste von selbst neu. Gebremst wird er so: kein zweiter Start während eines Laufs, höchstens ${esc(a.max_stunde || 4)} Starts pro Stunde und ${esc(a.max_tag || 12)} in 24 Stunden.`,
+        'Deine Korrekturen – Person, Warengruppe, Status, Erstattung, Notiz – gelten auf allen Geräten und bleiben erhalten, wenn neue Bestellungen dazukommen.',
+        '„Ausgaben netto“ ist bezahlt minus erstattet. Versandkosten stehen als eigene Zeile in der Warengruppe „Versand &amp; Gebühren“.',
+        this._kontoDa() && 'Mit peBs Kontoauszüge prüft die Karte bei Stornos, Rücksendungen und Reklamationen, ob das Geld wieder auf dem Konto ist. Sie fragt dafür nur Buchungen der betroffenen Shops ab und speichert davon nichts – eingetragen wird nur, was du mit „Als erstattet eintragen“ bestätigst.',
+        'Bestellungen und Korrekturen liegen nur in deinen Dashboards in Home Assistant (und damit im Backup). Die Mails liest allein die Claude-Aufgabe.',
+      ]);
+    }
+
+    _hilfeAnsicht() {
+      const konto = this._kontoDa();
+      if (this._view === 'list') return this._hilfe('liste', "So funktioniert's", [
+        'Die Liste ist nach Bestellung gruppiert; antippen klappt eine Bestellung auf. Sortieren nach neueste, älteste oder höchster Betrag.',
+        'Unter „Für“ eine Person antippen gilt für die ganze Bestellung. „Bearbeiten“ bei einer Position ändert Status mit Datum, Warengruppe, Person, Erstattung und Notiz; „Original wiederherstellen“ nimmt die Korrektur zurück.',
+        '<b>Zuordnen</b> gibt alle gerade angezeigten Positionen einer Person – praktisch nach einem Filter auf Warengruppe oder Shop.',
+        konto && 'Bei Stornos und Rücksendungen steht, was das Konto sagt: „Konto: … zurück am …“ mit „Als erstattet eintragen“, nach 14 Tagen ohne Gutschrift „Erstattung fehlt laut Konto“, bei Stornos ohne Abbuchung „keine Erstattung nötig“.',
+        'Die Suche findet Text, Bestellnummern, Datumsangaben (21.01.2026 oder 01.2026), Beträge (12,99) und Status-Wörter wie „erstattet“ oder „unterwegs“ – mehr unter ? neben dem Suchfeld.',
+      ]);
+      return this._hilfe('uebersicht', "So funktioniert's", [
+        'Oben stehen die Ausgaben für die gewählten Filter, darunter Bestellungen, Artikel und offene Erstattungen' + (konto ? ' sowie was laut Konto noch fehlt.' : '.'),
+        'Im Kreis „Nach Person“ eine Person antippen: Darunter stehen dann ihre Warengruppen. Nochmal antippen oder „Alle Personen“ hebt die Auswahl auf.',
+        'Einen Balken bei Warengruppe, Jahr oder Shop antippen filtert danach und springt in die Liste.',
+        'Mit den Filtern wählst du Jahr, Shop, Warengruppe, Person (auch „Nicht zugeordnet“) und Status. Welches Jahr beim Öffnen gezeigt wird, legst du im Zahnrad unter „Standardzeitraum“ fest; „Filter zurücksetzen“ springt dorthin zurück.',
+      ]);
     }
 
     _overviewHtml(rows) {
