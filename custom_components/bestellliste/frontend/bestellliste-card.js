@@ -1,6 +1,6 @@
 /*
  * bestellliste-card – Bestellübersicht für Home Assistant (Dashboard „Bestellungen“)
- * Version 1.5.0
+ * Version 1.5.1
  *
  * Die Daten stehen NICHT in dieser Datei, sondern in der Kartenkonfiguration des
  * Dashboards (nur mit Anmeldung abrufbar). Eine Zeile je Artikel:
@@ -46,7 +46,7 @@
  * (gleicher Betrag, bis 90 Tage danach) und zeigt, ob das Geld zurück ist, noch fehlt oder gar nicht abgebucht wurde.
  */
 (() => {
-  const VERSION = '1.5.0';
+  const VERSION = '1.5.1';
   const inHA = () => !!document.querySelector('home-assistant');
   const TAG = 'bestellliste-card';
   if (customElements.get(TAG)) return;
@@ -1700,7 +1700,10 @@
       const ab = k.stand && k.stand.von;
       const ein = k.buchungen.filter((x) => x.betrag > 0).sort((x, y) => x.datum.localeCompare(y.datum));
       const aus = k.buchungen.filter((x) => x.betrag < 0);
-      const passt = (bu, r) => shopWorte(r._s).some((w) => bu._text.includes(w) || bu._text.replace(/[^a-z0-9]+/g, '').includes(w));
+      // ein Wort der Buchung beginnt mit dem Shop-Namen; zusammengeschrieben („mediamarkt“ in „Media Markt“) nur bei
+      // langen Namen – sonst passt z. B. „arval“ auch in „Tar Vala“
+      const passt = (bu, r) => shopWorte(r._s).some((w) => bu._text.split(/[^a-z0-9]+/).some((t) => t.startsWith(w))
+        || (w.length >= 7 && bu._text.replace(/[^a-z0-9]+/g, '').includes(w)));
       const benutzt = new Set();
       const ergebnis = new Map();
       const bestellung = new Map();
