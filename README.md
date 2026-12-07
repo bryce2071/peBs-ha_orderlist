@@ -28,7 +28,9 @@ its API trigger. German user interface.*
 - **Abgleich mit dem Konto** (wenn die Integration [peBs Kontoauszüge](https://github.com/bryce2071/peBs-kontoauszuege)
   installiert ist): Bei stornierten, zurückgeschickten und reklamierten Positionen sucht die Karte die
   Gutschrift des Shops auf dem Konto – gleicher Betrag (oder die Summe mehrerer Positionen einer Bestellung),
-  bis 90 Tage nach Storno bzw. Rücksendung. Die Position zeigt „Konto: 24,99 € zurück am …“ mit dem Knopf
+  bis 90 Tage nach Storno bzw. Rücksendung. Steht die Bestellnummer im Buchungstext (Amazon-Lastschriften), zählt nur
+  die Buchung dieser Bestellung. „Fehlt“ meldet die Karte nur, wenn die Bezahlung auf einem erfassten Konto zu sehen
+  ist – lief sie über eine andere Karte oder einen Gutschein, steht das als Hinweis da. Die Position zeigt „Konto: 24,99 € zurück am …“ mit dem Knopf
   **„Als erstattet eintragen“**, „Erstattung fehlt laut Konto“ (nach 14 Tagen) oder bei Stornos „nicht
   abgebucht – keine Erstattung nötig“. Dazu die Filter **„Erstattung fehlt laut Konto“** und **„Erstattung
   auf dem Konto, nicht eingetragen“** und die Kachel „Fehlt laut Konto“. Die Karte fragt nur Buchungen der

@@ -1,6 +1,6 @@
 /*
  * bestellliste-card – Bestellübersicht für Home Assistant (Dashboard „Bestellungen“)
- * Version 1.5.1
+ * Version 1.5.2
  *
  * Die Daten stehen NICHT in dieser Datei, sondern in der Kartenkonfiguration des
  * Dashboards (nur mit Anmeldung abrufbar). Eine Zeile je Artikel:
@@ -46,7 +46,7 @@
  * (gleicher Betrag, bis 90 Tage danach) und zeigt, ob das Geld zurück ist, noch fehlt oder gar nicht abgebucht wurde.
  */
 (() => {
-  const VERSION = '1.5.1';
+  const VERSION = '1.5.2';
   const inHA = () => !!document.querySelector('home-assistant');
   const TAG = 'bestellliste-card';
   if (customElements.get(TAG)) return;
@@ -1702,8 +1702,13 @@
       const aus = k.buchungen.filter((x) => x.betrag < 0);
       // ein Wort der Buchung beginnt mit dem Shop-Namen; zusammengeschrieben („mediamarkt“ in „Media Markt“) nur bei
       // langen Namen – sonst passt z. B. „arval“ auch in „Tar Vala“
-      const passt = (bu, r) => shopWorte(r._s).some((w) => bu._text.split(/[^a-z0-9]+/).some((t) => t.startsWith(w))
+      const shopPasst = (bu, r) => shopWorte(r._s).some((w) => bu._text.split(/[^a-z0-9]+/).some((t) => t.startsWith(w))
         || (w.length >= 7 && bu._text.replace(/[^a-z0-9]+/g, '').includes(w)));
+      // Bestellnummer im Buchungstext (Amazon-Lastschriften): gleiche Nummer = sicher, andere Nummer = andere Bestellung
+      const nummern = (bu) => bu._nr || (bu._nr = String(bu.zweck || '').match(/\b\d{3}-\d{7}-\d{7}\b/g) || []);
+      const nrPasst = (bu, r) => (isSet(r.o) && nummern(bu).length ? nummern(bu).includes(String(r.o)) : null);
+      const passt = (bu, r) => shopPasst(bu, r) && nrPasst(bu, r) !== false;
+      const besser = (a, b, r) => (nrPasst(b, r) === true) - (nrPasst(a, r) === true);
       const benutzt = new Set();
       const ergebnis = new Map();
       const bestellung = new Map();
@@ -1722,7 +1727,8 @@
       // 1. genau der Betrag der Position
       for (const r of relevant) {
         const [von, bisF] = fenster(r);
-        const t = ein.find((x) => !benutzt.has(x.id) && x.datum >= von && x.datum <= bisF && Math.abs(x.betrag - kontoErwartet(r)) <= 0.02 && passt(x, r));
+        const t = ein.filter((x) => !benutzt.has(x.id) && x.datum >= von && x.datum <= bisF && Math.abs(x.betrag - kontoErwartet(r)) <= 0.02 && passt(x, r))
+          .sort((a, b) => besser(a, b, r))[0];
         if (t) { benutzt.add(t.id); ergebnis.set(r._id, { art: 'gefunden', b: t }); }
       }
       // 2. eine Gutschrift für mehrere offene Positionen derselben Bestellung
@@ -1737,7 +1743,8 @@
         const summe = rows.reduce((s2, r) => s2 + kontoErwartet(r), 0);
         const von = fenster(rows[0])[0];
         const bisF = fenster(rows[rows.length - 1])[1];
-        const t = ein.find((x) => !benutzt.has(x.id) && x.datum >= von && x.datum <= bisF && Math.abs(x.betrag - summe) <= 0.05 && passt(x, rows[0]));
+        const t = ein.filter((x) => !benutzt.has(x.id) && x.datum >= von && x.datum <= bisF && Math.abs(x.betrag - summe) <= 0.05 && passt(x, rows[0]))
+          .sort((a, b) => besser(a, b, rows[0]))[0];
         if (t) {
           benutzt.add(t.id);
           rows.forEach((r) => ergebnis.set(r._id, { art: 'gefunden', b: t, gemeinsam: rows.length }));
@@ -1748,18 +1755,20 @@
         if (ergebnis.has(r._id)) continue;
         const tage = tageZwischen(kontoAb(r), heute);
         const abgedeckt = tageZwischen(kontoAb(r), bis);
-        if (isSet(r.x)) {
-          const d = isoTag(r.d);
-          const alle = bestellung.get(r._key) || [r];
-          const gesamt = Math.round(alle.reduce((s2, x) => s2 + (x._hasPrice ? x._p : 0), 0) * 100) / 100;
-          const imFenster = aus.filter((x) => x.datum >= isoPlus(d, -3) && x.datum <= isoPlus(d, 30) && passt(x, r));
-          const gleichePreise = alle.filter((x) => !isSet(x.x) && Math.abs(x._p - r._p) <= 0.02).length;
-          const einzeln = imFenster.filter((x) => Math.abs(-x.betrag - r._p) <= 0.02).length;
-          const bezahlt = einzeln > gleichePreise || (alle.length > 1 && imFenster.some((x) => Math.abs(-x.betrag - gesamt) <= 0.05));
-          if (!bezahlt) { ergebnis.set(r._id, { art: 'unbezahlt' }); continue; }
-        }
+        const d = isoTag(r.d);
+        const alle = bestellung.get(r._key) || [r];
+        const gesamt = Math.round(alle.reduce((s2, x) => s2 + (x._hasPrice ? x._p : 0), 0) * 100) / 100;
+        const imFenster = aus.filter((x) => x.datum >= isoPlus(d, -3) && x.datum <= isoPlus(d, 30) && passt(x, r));
+        const andereGleich = alle.filter((x) => x !== r && !isSet(x.x) && Math.abs(x._p - r._p) <= 0.02).length;
+        const einzeln = imFenster.filter((x) => Math.abs(-x.betrag - r._p) <= 0.02);
+        // bezahlt: Abbuchung mit dieser Bestellnummer, mit dem Betrag der Position (mehr als gleich teure andere
+        // Positionen derselben Bestellung) oder mit der Summe der ganzen Bestellung
+        const bezahlt = imFenster.some((x) => nrPasst(x, r) === true && (Math.abs(-x.betrag - r._p) <= 0.02 || Math.abs(-x.betrag - gesamt) <= 0.05))
+          || einzeln.length > (isSet(r.x) ? andereGleich : 0) || (alle.length > 1 && imFenster.some((x) => Math.abs(-x.betrag - gesamt) <= 0.05));
+        if (isSet(r.x) && !bezahlt) { ergebnis.set(r._id, { art: 'unbezahlt' }); continue; }
         if (isSet(r.e) || isSet(r.eb)) { ergebnis.set(r._id, { art: 'nicht_gesehen', tage }); continue; }
         if (!isSet(r.x) && !isSet(r.r)) { ergebnis.set(r._id, { art: 'reklamation', tage }); continue; }
+        if (!bezahlt) { ergebnis.set(r._id, { art: 'unsichtbar', tage }); continue; }
         ergebnis.set(r._id, { art: abgedeckt > 14 ? 'fehlt' : 'wartet', tage, bis });
       }
       for (const r of this._rows) r._konto = ergebnis.get(r._id) || null;
@@ -1777,7 +1786,8 @@
       }
       if (k.art === 'fehlt') return zeile(' warn', 'mdi:bank-remove', `Konto: keine Gutschrift über ${esc(eur(kontoErwartet(r)))} gefunden – ${was} vor ${k.tage} Tagen. Beim Shop nachfragen?`);
       if (k.art === 'wartet') return zeile('', 'mdi:bank-outline', `Konto: Erstattung noch nicht da (${was} vor ${k.tage} Tagen${k.bis && k.bis < isoToday() ? `, Kontoauszüge bis ${esc(date(k.bis))}` : ''}).`);
-      if (k.art === 'unbezahlt') return zeile('', 'mdi:bank-outline', 'Konto: nicht abgebucht – keine Erstattung nötig.');
+      if (k.art === 'unbezahlt') return zeile('', 'mdi:bank-outline', 'Konto: keine Abbuchung gefunden – wohl nie berechnet, also keine Erstattung nötig (oder mit einer anderen Karte bezahlt).');
+      if (k.art === 'unsichtbar') return zeile('', 'mdi:bank-outline', 'Konto: Bezahlung nicht auf den erfassten Konten gefunden (andere Karte oder Gutschein?) – die Erstattung lässt sich hier nicht prüfen.');
       if (k.art === 'reklamation') return zeile('', 'mdi:bank-outline', 'Konto: keine Gutschrift – bei Ersatz statt Erstattung ist das in Ordnung.');
       return zeile('', 'mdi:bank-outline', 'Konto: Erstattung nicht gefunden – evtl. als Gutschein, auf ein anderes Konto oder mit anderem Betrag.');
     }
