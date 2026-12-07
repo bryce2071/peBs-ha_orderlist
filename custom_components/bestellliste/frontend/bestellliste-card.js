@@ -1,6 +1,6 @@
 /*
  * bestellliste-card – Bestellübersicht für Home Assistant (Dashboard „Bestellungen“)
- * Version 1.4.0
+ * Version 1.5.0
  *
  * Die Daten stehen NICHT in dieser Datei, sondern in der Kartenkonfiguration des
  * Dashboards (nur mit Anmeldung abrufbar). Eine Zeile je Artikel:
@@ -40,9 +40,13 @@
  * pyscript.bestellliste_abgleich_starten). Den API-Token der geplanten Aufgabe trägt man in den
  * Einstellungen ein; die Karte schickt ihn nur verschlüsselt (Token XOR Einmalschlüssel aus
  * bestellliste.schluessel_vorbereiten), damit er nicht im Ereignisverlauf von Home Assistant landet.
+ *
+ * Abgleich mit dem Konto (wenn „peBs Kontoauszüge“ installiert ist): Bei stornierten, zurückgesendeten und
+ * reklamierten Positionen sucht die Karte über pebs_kontoauszuege.buchungen die passende Gutschrift des Shops
+ * (gleicher Betrag, bis 90 Tage danach) und zeigt, ob das Geld zurück ist, noch fehlt oder gar nicht abgebucht wurde.
  */
 (() => {
-  const VERSION = '1.4.0';
+  const VERSION = '1.5.0';
   const inHA = () => !!document.querySelector('home-assistant');
   const TAG = 'bestellliste-card';
   if (customElements.get(TAG)) return;
@@ -62,6 +66,7 @@
     + '<li>Bestellung in der Liste aufklappen: unter „Für“ eine Person antippen (gilt für die ganze Bestellung) oder bei einer Position <b>Bearbeiten</b> wählen – für Status und Daten, Warengruppe, Person, Erstattung und Notiz.</li>'
     + '<li><b>Zuordnen</b> über der Liste ordnet alle gerade angezeigten Positionen einer Person zu, z.&nbsp;B. nach Filter auf eine Warengruppe.</li>'
     + '<li>Korrekturen gelten auf allen Geräten und bleiben erhalten, wenn neue Bestellungen nachgetragen werden. „Original wiederherstellen“ nimmt sie zurück.</li>'
+    + '<li>Mit „peBs Kontoauszüge“ prüft die Liste bei Stornos und Rücksendungen, ob das Geld auf dem Konto zurück ist (Filter „Erstattung fehlt laut Konto“).</li>'
     + '</ul><b>Aktualisieren</b><ul>'
     + '<li>Neue Mails holt der geplante Abgleich automatisch (z.&nbsp;B. jede Nacht). Der Knopf ⟳ oben startet ihn sofort (einmalig Start-Schlüssel in den Einstellungen eintragen); nach ein paar Minuten lädt die Liste von selbst neu.</li>'
     + '</ul>';
@@ -86,6 +91,8 @@
     ['erstattung_offen', 'Erstattung offen'],
     ['erstattet', 'Erstattet'],
     ['storniert', 'Storniert'],
+    ['konto_fehlt', 'Erstattung fehlt laut Konto'],
+    ['konto_da', 'Erstattung auf dem Konto, nicht eingetragen'],
   ];
   const SORTS = [['neu', 'Neueste zuerst'], ['alt', 'Älteste zuerst'], ['betrag', 'Höchster Betrag']];
   const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
@@ -253,6 +260,8 @@
       case 'erstattung_offen': if (r._st !== 'zurueck') return false; break;
       case 'erstattet': if (r._st !== 'erstattet' && r._st !== 'teilerstattet') return false; break;
       case 'storniert': if (!isSet(r.x)) return false; break;
+      case 'konto_fehlt': if (!r._konto || r._konto.art !== 'fehlt') return false; break;
+      case 'konto_da': if (!kontoNeu(r)) return false; break;
       default: break;
     }
     if (f.q && !f.q.split(/\s+/).every((t) => r._hay.includes(t))) return false;
@@ -294,6 +303,34 @@
   };
   const whoChip = (w) => `<span class="chip who" style="--c:var(--primary-color)"><ha-icon icon="${w === 'Familie' ? 'mdi:account-group-outline' : 'mdi:account-outline'}"></ha-icon>${esc(w)}</span>`;
   const section = (title, body) => `<section><h3>${esc(title)}</h3>${body}</section>`;
+  // ---------------------------------------------------------------- Abgleich mit dem Konto (peBs Kontoauszüge)
+  const KONTO = 'pebs_kontoauszuege';
+  const KONTO_IMPORT = 'sensor.pebs_kontoauszuege_letzter_import';
+  const KONTO_ALIAS = { amazon: ['amazon', 'amzn'] };
+  const KONTO_FUELL = ['gmbh', 'shop', 'online', 'store', 'the', 'und', 'der', 'die', 'das', 'www', 'com', 'net', 'org',
+    'ag', 'se', 'co', 'kg', 'mbh', 'ltd', 'inc', 'sarl', 'versand', 'deutschland', 'germany', 'europe', 'eu'];
+  const kontoText = (v) => String(v || '').toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss')
+    .normalize('NFKD').replace(/[̀-ͯ]/g, '');
+  // Suchwort für den Shop: erstes aussagekräftiges Wort („Zalando SE“ → zalando, „Musikhaus Thomann“ → musikhaus)
+  const shopWorte = (s) => {
+    const w = kontoText(s).split(/[^a-z0-9]+/).filter((x) => x.length >= 3 && !KONTO_FUELL.includes(x) && !/^\d+$/.test(x));
+    return w.length ? (KONTO_ALIAS[w[0]] || [w[0]]) : [];
+  };
+  const isoTag = (v) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : '');
+  const isoPlus = (iso, n) => {
+    const d = new Date(`${iso}T12:00:00`);
+    d.setDate(d.getDate() + n);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
+  const tageZwischen = (a, b) => Math.round((new Date(`${b}T12:00:00`) - new Date(`${a}T12:00:00`)) / 864e5);
+  // Positionen, bei denen Geld zurückkommen sollte (oder schon als erstattet eingetragen ist)
+  const kontoRelevant = (r) => r._hasPrice && r._p > 0 && !!isoTag(r.d) && (isSet(r.x) || isSet(r.r) || isSet(r.k) || isSet(r.e) || isSet(r.eb));
+  const kontoAb = (r) => isoTag(r.x) || isoTag(r.r) || isoTag(r.k) || isoTag(r.e) || isoTag(r.d);
+  const kontoErwartet = (r) => Math.round((isSet(r.eb) ? num(r.eb) : r._p) * 100) / 100;
+  const kontoNeu = (r) => r._konto && r._konto.art === 'gefunden' && !isSet(r.e) && !isSet(r.eb);
+  const kontoChip = (art) => art === 'fehlt'
+    ? '<span class="chip" style="--c:var(--warning-color, #ffa600)"><ha-icon icon="mdi:bank-remove"></ha-icon>Erstattung fehlt laut Konto</span>'
+    : '<span class="chip" style="--c:var(--success-color, #43a047)"><ha-icon icon="mdi:bank-check"></ha-icon>Geld auf dem Konto zurück</span>';
   const tile = (label, value, sub) => `<div class="tile"><div class="label">${esc(label)}</div><div class="tile-value">${esc(value)}</div>${sub ? `<div class="tile-sub">${esc(sub)}</div>` : ''}</div>`;
 
   function bars(entries, total, filterKey, labelFn) {
@@ -504,6 +541,10 @@
     .i-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px; }
     .i-cat, .i-dates, .i-note, .i-src, .i-wh { font-size: 12px; }
     .i-dates, .i-note, .i-src { margin-top: 4px; }
+    .i-konto { margin-top: 4px; font-size: 12px; display: flex; gap: 4px; align-items: flex-start; color: var(--secondary-text-color); line-height: 1.35; }
+    .i-konto ha-icon { --mdc-icon-size: 15px; flex: none; }
+    .i-konto.ok { color: var(--success-color, #43a047); }
+    .i-konto.warn { color: var(--warning-color, #ffa600); }
     .corr { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; }
     .corr ha-icon { --mdc-icon-size: 13px; }
     .i-actions { margin-top: 4px; }
@@ -593,6 +634,12 @@
       if (this._config && this._config.daten && this._storeState !== 'ok' && !this._loading && !this._loadTried) this._loadStore();
       this._subscribe();
       if (first && this._config && this.shadowRoot.querySelector('.wrap')) { this._renderTop(); this._render(); }
+      if (this._rows && this._kontoDa()) {
+        const imp = hass.states && hass.states[KONTO_IMPORT] ? hass.states[KONTO_IMPORT].state : '';
+        const neu = imp !== this._kontoImport;
+        this._kontoImport = imp;
+        if (neu || Date.now() - (this._kontoZeit || 0) > 15 * 60000) this._kontoLaden(neu);
+      }
       // Stand des Abgleichs: nur bei echter Änderung neu zeichnen (set hass kommt bei jeder Zustandsänderung in HA)
       const sig = this._config ? this._syncSig() : '';
       if (sig !== this._syncSigLast) {
@@ -760,6 +807,8 @@
     _applyData(rebuild) {
       const list = Array.isArray(this._config.bestellungen) ? this._config.bestellungen : [];
       this._rows = normalize(list, this._store && this._store.korrekturen);
+      this._kontoAbgleich();
+      this._kontoLaden();
       this._base = new Map();
       list.forEach((r) => { if (r && typeof r === 'object' && isSet(r.i)) this._base.set(String(r.i), r); });
       const uniq = (fn, cmp) => [...new Set(this._rows.map(fn).filter(Boolean))].sort(cmp);
@@ -1177,6 +1226,12 @@
           ${tile('Bestellungen', F_INT.format(a.orders))}
           ${tile('Artikel', F_INT.format(a.items))}
           ${tile('Erstattung offen', a.openCount ? eur(a.open) : '–', a.openCount ? `${F_INT.format(a.openCount)} Artikel` : 'nichts offen')}
+          ${this._konto ? (() => {
+            const f = rows.filter((r) => r._konto && r._konto.art === 'fehlt');
+            const da = rows.filter(kontoNeu);
+            return tile('Fehlt laut Konto', f.length ? eur(f.reduce((s2, r) => s2 + kontoErwartet(r), 0)) : '–',
+              f.length ? `${F_INT.format(f.length)} Artikel ohne Gutschrift` : da.length ? `${F_INT.format(da.length)} Gutschriften noch eintragen` : 'alles zurück');
+          })() : ''}
         </div>
         ${a.noPrice ? `<div class="note"><ha-icon icon="mdi:information-outline"></ha-icon>Bei ${F_INT.format(a.noPrice)} Artikel${a.noPrice === 1 ? '' : 'n'} fehlt noch der Preis.</div>` : ''}
         ${hasWho ? this._pieHtml(rowsAll) : ''}
@@ -1325,7 +1380,7 @@
           </span>
           <ha-icon class="o-chev" icon="mdi:chevron-down"></ha-icon>
         </button>
-        <div class="o-chips">${sts.map(chip).join('')}${whos.slice(0, 3).map(whoChip).join('')}${whos.length > 3 ? `<span class="chip" style="--c:var(--primary-color)">+${whos.length - 3}</span>` : ''}</div>
+        <div class="o-chips">${sts.map(chip).join('')}${g.rows.some((r) => r._konto && r._konto.art === 'fehlt') ? kontoChip('fehlt') : g.rows.some(kontoNeu) ? kontoChip('gefunden') : ''}${whos.slice(0, 3).map(whoChip).join('')}${whos.length > 3 ? `<span class="chip" style="--c:var(--primary-color)">+${whos.length - 3}</span>` : ''}</div>
         <ul class="items">${g.rows.map((r) => this._itemHtml(r, mixed, open, canEdit, mixedWho)).join('')}</ul>
         ${tools}
       </article>`;
@@ -1339,6 +1394,7 @@
         if (!isSet(r.e) && isSet(r.eb)) dates.push(`Erstattet (${eur(r._refund)})`);
         if (r.q > 1 && r._hasPrice) dates.push(`Einzelpreis ${eur(r._p / r.q)}`);
         details = `${dates.length ? `<div class="i-dates">${esc(dates.join(' · '))}</div>` : ''}`
+          + this._kontoZeile(r, canEdit)
           + `${isSet(r.n) ? `<div class="i-note">${esc(r.n)}</div>` : ''}`
           + `${isSet(r.src) ? `<div class="i-src">Quelle: ${esc(r.src)}</div>` : ''}`
           + `${canEdit && r._id ? `<div class="i-actions"><button type="button" class="tbtn small" data-act="edit" data-id="${esc(r._id)}"><ha-icon icon="mdi:pencil-outline"></ha-icon><span>Bearbeiten</span></button></div>` : ''}`;
@@ -1570,9 +1626,157 @@
           this._saveChanges(changes, `${n === 1 ? '1 Position' : `${F_INT.format(n)} Positionen`} ${bk.who ? `${bk.who} zugeordnet` : 'ohne Zuordnung'}`, () => { this._bulk = null; });
           break;
         }
+        case 'konto-ok': {
+          const r = this._rows.find((x) => x._id === el.dataset.id);
+          const info = r && r._konto;
+          if (!r || !info || !info.b) break;
+          const zeilen = info.gemeinsam ? this._rows.filter((x) => x._id && x._konto && x._konto.b && x._konto.b.id === info.b.id) : [r];
+          const changes = {};
+          zeilen.forEach((x) => { changes[x._id] = { e: info.b.datum, eb: kontoErwartet(x) }; });
+          this._saveChanges(changes, `Erstattung vom ${date(info.b.datum)} eingetragen`);
+          break;
+        }
         default:
           break;
       }
+    }
+
+    // ---------- Abgleich mit dem Konto
+
+    _kontoDa() {
+      const h = this._hass;
+      return !!(h && h.services && h.services[KONTO] && h.services[KONTO].buchungen && typeof h.callWS === 'function');
+    }
+
+    // Buchungen der Shops mit Stornos/Rücksendungen holen (höchstens alle 15 Minuten oder nach einem neuen Import)
+    async _kontoLaden(erzwingen) {
+      if (!this._kontoDa() || !this._rows || this._kontoLaeuft) return;
+      const h = this._hass;
+      const grenze = isoPlus(isoToday(), -540);
+      const relevant = this._rows.filter((r) => kontoRelevant(r) && kontoAb(r) >= grenze);
+      const sig = relevant.map((r) => `${r._id}:${r._st}:${r._p}`).join('|');
+      if (!erzwingen && this._kontoSig === sig && Date.now() - (this._kontoZeit || 0) < 15 * 60000) return;
+      this._kontoSig = sig;
+      this._kontoZeit = Date.now();
+      const suchen = new Map();
+      for (const r of relevant) {
+        const von = isoPlus(isoTag(r.d), -5);
+        for (const w of shopWorte(r._s)) if (!suchen.has(w) || von < suchen.get(w)) suchen.set(w, von);
+      }
+      this._kontoLaeuft = true;
+      const gesehen = new Map();
+      let stand = null;
+      try {
+        const k = await h.callWS({ type: 'call_service', domain: KONTO, service: 'daten', service_data: { teile: ['kennzahlen'] }, return_response: true });
+        const kz = k && k.response && k.response.kennzahlen;
+        stand = kz ? { von: kz.von, bis: kz.stand || kz.bis } : null;
+        for (const [wort, von] of suchen) {
+          for (let seite = 1; seite <= 4; seite++) {
+            const antwort = await h.callWS({ type: 'call_service', domain: KONTO, service: 'buchungen', service_data: { suche: wort, von, pro_seite: 500, seite, umbuchungen: false }, return_response: true });
+            const res = antwort && antwort.response;
+            if (!res) break;
+            for (const bu of res.buchungen || []) gesehen.set(bu.id, { ...bu, _text: kontoText(`${bu.gegenpartei} ${bu.zweck}`) });
+            if (seite >= (res.seiten || 1)) break;
+          }
+        }
+        this._konto = { buchungen: [...gesehen.values()], stand };
+      } catch (err) {
+        this._konto = null;
+      } finally {
+        this._kontoLaeuft = false;
+      }
+      this._kontoAbgleich();
+      if (this.shadowRoot.querySelector('.wrap')) this._render();
+    }
+
+    // Gutschrift je Position (gleicher Betrag) oder für mehrere Positionen einer Bestellung (Summe); bei Stornos
+    // zusätzlich prüfen, ob überhaupt abgebucht wurde
+    _kontoAbgleich() {
+      const k = this._konto;
+      if (!this._rows) return;
+      if (!k) { for (const r of this._rows) r._konto = null; return; }
+      const heute = isoToday();
+      const bis = (k.stand && k.stand.bis) || heute;
+      const ab = k.stand && k.stand.von;
+      const ein = k.buchungen.filter((x) => x.betrag > 0).sort((x, y) => x.datum.localeCompare(y.datum));
+      const aus = k.buchungen.filter((x) => x.betrag < 0);
+      const passt = (bu, r) => shopWorte(r._s).some((w) => bu._text.includes(w) || bu._text.replace(/[^a-z0-9]+/g, '').includes(w));
+      const benutzt = new Set();
+      const ergebnis = new Map();
+      const bestellung = new Map();
+      for (const r of this._rows) {
+        if (!bestellung.has(r._key)) bestellung.set(r._key, []);
+        bestellung.get(r._key).push(r);
+      }
+      const relevant = this._rows.filter((r) => kontoRelevant(r) && (!ab || kontoAb(r) >= isoPlus(ab, 7)))
+        .sort((x, y) => kontoAb(x).localeCompare(kontoAb(y)));
+      const fenster = (r) => {
+        const t = kontoAb(r);
+        const d = isoTag(r.d);
+        const von = isoPlus(t, -7);
+        return [von < d ? d : von, isoPlus(t, 90)];
+      };
+      // 1. genau der Betrag der Position
+      for (const r of relevant) {
+        const [von, bisF] = fenster(r);
+        const t = ein.find((x) => !benutzt.has(x.id) && x.datum >= von && x.datum <= bisF && Math.abs(x.betrag - kontoErwartet(r)) <= 0.02 && passt(x, r));
+        if (t) { benutzt.add(t.id); ergebnis.set(r._id, { art: 'gefunden', b: t }); }
+      }
+      // 2. eine Gutschrift für mehrere offene Positionen derselben Bestellung
+      const offen = new Map();
+      for (const r of relevant) {
+        if (ergebnis.has(r._id)) continue;
+        if (!offen.has(r._key)) offen.set(r._key, []);
+        offen.get(r._key).push(r);
+      }
+      for (const rows of offen.values()) {
+        if (rows.length < 2) continue;
+        const summe = rows.reduce((s2, r) => s2 + kontoErwartet(r), 0);
+        const von = fenster(rows[0])[0];
+        const bisF = fenster(rows[rows.length - 1])[1];
+        const t = ein.find((x) => !benutzt.has(x.id) && x.datum >= von && x.datum <= bisF && Math.abs(x.betrag - summe) <= 0.05 && passt(x, rows[0]));
+        if (t) {
+          benutzt.add(t.id);
+          rows.forEach((r) => ergebnis.set(r._id, { art: 'gefunden', b: t, gemeinsam: rows.length }));
+        }
+      }
+      // 3. ohne Gutschrift: storniert und nie abgebucht? sonst offen
+      for (const r of relevant) {
+        if (ergebnis.has(r._id)) continue;
+        const tage = tageZwischen(kontoAb(r), heute);
+        const abgedeckt = tageZwischen(kontoAb(r), bis);
+        if (isSet(r.x)) {
+          const d = isoTag(r.d);
+          const alle = bestellung.get(r._key) || [r];
+          const gesamt = Math.round(alle.reduce((s2, x) => s2 + (x._hasPrice ? x._p : 0), 0) * 100) / 100;
+          const imFenster = aus.filter((x) => x.datum >= isoPlus(d, -3) && x.datum <= isoPlus(d, 30) && passt(x, r));
+          const gleichePreise = alle.filter((x) => !isSet(x.x) && Math.abs(x._p - r._p) <= 0.02).length;
+          const einzeln = imFenster.filter((x) => Math.abs(-x.betrag - r._p) <= 0.02).length;
+          const bezahlt = einzeln > gleichePreise || (alle.length > 1 && imFenster.some((x) => Math.abs(-x.betrag - gesamt) <= 0.05));
+          if (!bezahlt) { ergebnis.set(r._id, { art: 'unbezahlt' }); continue; }
+        }
+        if (isSet(r.e) || isSet(r.eb)) { ergebnis.set(r._id, { art: 'nicht_gesehen', tage }); continue; }
+        if (!isSet(r.x) && !isSet(r.r)) { ergebnis.set(r._id, { art: 'reklamation', tage }); continue; }
+        ergebnis.set(r._id, { art: abgedeckt > 14 ? 'fehlt' : 'wartet', tage, bis });
+      }
+      for (const r of this._rows) r._konto = ergebnis.get(r._id) || null;
+    }
+
+    _kontoZeile(r, canEdit) {
+      const k = r._konto;
+      if (!k) return '';
+      const was = isSet(r.x) ? 'storniert' : isSet(r.r) ? 'zurückgeschickt' : 'reklamiert';
+      const zeile = (cls, icon, text) => `<div class="i-konto${cls}"><ha-icon icon="${icon}"></ha-icon><span>${text}</span></div>`;
+      if (k.art === 'gefunden') {
+        const knopf = kontoNeu(r) && canEdit && r._id
+          ? `<div class="i-actions"><button type="button" class="tbtn small" data-act="konto-ok" data-id="${esc(r._id)}"><ha-icon icon="mdi:cash-refund"></ha-icon><span>Als erstattet eintragen</span></button></div>` : '';
+        return zeile(' ok', 'mdi:bank-check', `Konto: ${esc(eur(k.b.betrag))} zurück am ${esc(date(k.b.datum))} · ${esc(k.b.konto)}${k.gemeinsam ? ` · eine Gutschrift für ${k.gemeinsam} Positionen` : ''}`) + knopf;
+      }
+      if (k.art === 'fehlt') return zeile(' warn', 'mdi:bank-remove', `Konto: keine Gutschrift über ${esc(eur(kontoErwartet(r)))} gefunden – ${was} vor ${k.tage} Tagen. Beim Shop nachfragen?`);
+      if (k.art === 'wartet') return zeile('', 'mdi:bank-outline', `Konto: Erstattung noch nicht da (${was} vor ${k.tage} Tagen${k.bis && k.bis < isoToday() ? `, Kontoauszüge bis ${esc(date(k.bis))}` : ''}).`);
+      if (k.art === 'unbezahlt') return zeile('', 'mdi:bank-outline', 'Konto: nicht abgebucht – keine Erstattung nötig.');
+      if (k.art === 'reklamation') return zeile('', 'mdi:bank-outline', 'Konto: keine Gutschrift – bei Ersatz statt Erstattung ist das in Ordnung.');
+      return zeile('', 'mdi:bank-outline', 'Konto: Erstattung nicht gefunden – evtl. als Gutschein, auf ein anderes Konto oder mit anderem Betrag.');
     }
 
     _onClick(e) {

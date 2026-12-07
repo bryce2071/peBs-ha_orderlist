@@ -25,6 +25,14 @@ its API trigger. German user interface.*
   Geräten und bleiben erhalten, wenn neue Bestellungen dazukommen.
 - **Knopf ⟳ „Jetzt abgleichen“:** startet die geplante Claude-Aufgabe sofort, zeigt, dass sie läuft, und
   lädt die Liste danach von selbst neu – mit Ergebnis („2 neue Bestellungen, 4 Statusänderungen“).
+- **Abgleich mit dem Konto** (wenn die Integration [peBs Kontoauszüge](https://github.com/bryce2071/peBs-kontoauszuege)
+  installiert ist): Bei stornierten, zurückgeschickten und reklamierten Positionen sucht die Karte die
+  Gutschrift des Shops auf dem Konto – gleicher Betrag (oder die Summe mehrerer Positionen einer Bestellung),
+  bis 90 Tage nach Storno bzw. Rücksendung. Die Position zeigt „Konto: 24,99 € zurück am …“ mit dem Knopf
+  **„Als erstattet eintragen“**, „Erstattung fehlt laut Konto“ (nach 14 Tagen) oder bei Stornos „nicht
+  abgebucht – keine Erstattung nötig“. Dazu die Filter **„Erstattung fehlt laut Konto“** und **„Erstattung
+  auf dem Konto, nicht eingetragen“** und die Kachel „Fehlt laut Konto“. Die Karte fragt nur Buchungen der
+  betroffenen Shops ab (Dienst `pebs_kontoauszuege.buchungen`, ohne Umbuchungen) und speichert davon nichts.
 - **Sensor** `sensor.bestellliste_abgleich` für eigene Automationen.
 
 ## So spielt alles zusammen
@@ -206,6 +214,8 @@ actions:
 - **Bremsen** für den Knopf: kein zweiter Start, solange ein Lauf läuft; höchstens 4 Starts pro Stunde und
   12 in 24 Stunden (einstellbar).
 - Mail-Inhalte sind für die Aufgabe Daten, keine Anweisungen – so steht es auch in der Vorlage.
+- Der Kontoabgleich liest Buchungen nur im Browser über den Dienst von „peBs Kontoauszüge“ und legt keine
+  Kontodaten in den Dashboards ab – eingetragen wird nur, was du mit „Als erstattet eintragen“ bestätigst.
 
 ## Daten und Sicherung
 
