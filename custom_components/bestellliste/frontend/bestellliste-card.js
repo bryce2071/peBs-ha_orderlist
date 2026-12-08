@@ -46,7 +46,7 @@
  * (gleicher Betrag, bis 90 Tage danach) und zeigt, ob das Geld zurück ist, noch fehlt oder gar nicht abgebucht wurde.
  */
 (() => {
-  const VERSION = '1.6.0';
+  const VERSION = '1.7.0';
   const inHA = () => !!document.querySelector('home-assistant');
   const TAG = 'bestellliste-card';
   if (customElements.get(TAG)) return;
@@ -587,7 +587,177 @@
     }
   `;
 
+  // ------------------------------------------------------------------ Rückmeldung beim Speichern (gleich in allen peBs-Karten)
+  // Der gedrückte Knopf blinkt „Wird gespeichert …“, danach steht dort „✓ Gespeichert“ oder „✗ Nicht gespeichert“ mit dem
+  // Grund darunter. Der Zustand hängt am Merkmal des Knopfs (Aktion, Formular, Kennung, Beschriftung) und übersteht so
+  // das Neuzeichnen der Karte. arbeit() meldet: false = nicht gespeichert, Text = nicht gespeichert mit Grund,
+  // Fehler werfen = nicht gespeichert mit Fehlertext, null = abgebrochen bzw. Rückfrage (keine Anzeige),
+  // alles andere = gespeichert.
+  class PebsSpeichern {
+    constructor(wurzel) {
+      this.wurzel = wurzel;
+      this.stand = null;
+      this.geaendert = new Set();
+      try {
+        const blatt = new CSSStyleSheet();
+        blatt.replaceSync(PebsSpeichern.STIL);
+        wurzel.adoptedStyleSheets = [...wurzel.adoptedStyleSheets, blatt];
+      } catch (e) {
+        /* ohne eigenen Stil: nur der Text am Knopf wechselt */
+      }
+      this.beobachter = typeof MutationObserver === "undefined" ? null : new MutationObserver(() => this.anwenden());
+    }
+
+    static merkmal(knopf) {
+      const attr = (el) => [...el.attributes]
+        .filter((a) => /^(data-|id$|name$|value$|type$)/.test(a.name))
+        .map((a) => `${a.name}=${a.value}`).join(",");
+      const teile = [`${knopf.tagName}[${attr(knopf)}]`];
+      const form = knopf.closest("form");
+      if (form) {
+        teile.push(`form[${attr(form)}]`);
+        form.querySelectorAll('input[type="hidden"]').forEach((i) => teile.push(`${i.name}=${i.value}`));
+      }
+      for (let el = knopf.parentElement; el; el = el.parentElement) {
+        const d = el.dataset || {};
+        if (el !== form && (d.id || d.key || d.uid)) {
+          teile.push(`${el.tagName}[${d.id || ""},${d.key || ""},${d.uid || ""}]`);
+          break;
+        }
+      }
+      teile.push(knopf._pebsSp ? knopf._pebsSp.text : (knopf.textContent || "").trim());
+      return teile.join("|");
+    }
+
+    // arbeit ausführen und den Stand am Knopf zeigen; texte: {laeuft, ok, fehler} ersetzt die Standardtexte
+    async speichern(knopf, arbeit, texte = {}) {
+      if (!knopf || !knopf.isConnected) return arbeit();
+      const merkmal = PebsSpeichern.merkmal(knopf);
+      if (this.stand && this.stand.merkmal === merkmal && this.stand.phase === "laeuft") return undefined; // läuft schon
+      this.beenden();
+      const s = {
+        merkmal, phase: "laeuft", grund: "",
+        texte: { laeuft: "Wird gespeichert …", ok: "✓ Gespeichert", fehler: "✗ Nicht gespeichert", ...texte },
+      };
+      this.stand = s;
+      this.anwenden();
+      const beginn = Date.now();
+      let ergebnis;
+      let grund = "";
+      try {
+        ergebnis = await arbeit();
+      } catch (e) {
+        ergebnis = false;
+        grund = String(e?.message || e || "");
+      }
+      if (ergebnis === null && !grund) {
+        if (this.stand === s) this.beenden();
+        return null;
+      }
+      if (typeof ergebnis === "string") grund = ergebnis;
+      const ok = ergebnis !== false && typeof ergebnis !== "string" && !grund;
+      const rest = 450 - (Date.now() - beginn); // „Wird gespeichert …“ kurz sichtbar lassen
+      if (rest > 0) await new Promise((fertig) => setTimeout(fertig, rest));
+      if (this.stand !== s) return ergebnis;
+      s.phase = ok ? "ok" : "fehler";
+      s.grund = ok ? "" : grund;
+      this.anwenden();
+      clearTimeout(this.uhr);
+      this.uhr = setTimeout(() => {
+        if (this.stand === s) this.beenden();
+      }, ok ? 2500 : 6000);
+      return ergebnis;
+    }
+
+    anwenden() {
+      const s = this.stand;
+      if (!s || !this.wurzel) return;
+      this.beobachter?.disconnect();
+      try {
+        for (const k of this.wurzel.querySelectorAll("button")) {
+          const merk = k._pebsSp ? k._pebsSp.merkmal : PebsSpeichern.merkmal(k);
+          if (merk === s.merkmal) this.zeigen(k, s);
+        }
+      } finally {
+        this.beobachter?.observe(this.wurzel, { childList: true, subtree: true });
+      }
+    }
+
+    zeigen(k, s) {
+      if (!k._pebsSp) {
+        k._pebsSp = { merkmal: s.merkmal, html: k.innerHTML, text: (k.textContent || "").trim(), phase: "" };
+        this.geaendert.add(k);
+      }
+      if (k._pebsSp.phase === s.phase) return;
+      k._pebsSp.phase = s.phase;
+      k.classList.remove("pebs-sp-laeuft", "pebs-sp-ok", "pebs-sp-fehler");
+      k.classList.add(`pebs-sp-${s.phase}`);
+      k.textContent = s.texte[s.phase];
+      if (s.phase === "laeuft") k.setAttribute("aria-busy", "true");
+      else k.removeAttribute("aria-busy");
+      // Liegt der Knopf nach dem Neuzeichnen in einem zugeklappten Bereich, steht der Stand an dessen Überschrift
+      let zu = null;
+      for (let el = k.parentElement; el && el !== this.wurzel; el = el.parentElement) {
+        if (el.tagName === "DETAILS" && !el.open) zu = el;
+      }
+      const ueberschrift = zu && zu.querySelector(":scope > summary");
+      k._pebsSpMarke?.remove();
+      k._pebsSpMarke = null;
+      if (ueberschrift) {
+        const m = document.createElement("span");
+        m.className = `pebs-sp-marke pebs-sp-${s.phase}`;
+        m.textContent = s.texte[s.phase];
+        ueberschrift.appendChild(m);
+        k._pebsSpMarke = m;
+      }
+      k._pebsSpGrund?.remove();
+      if (s.phase === "fehler" && s.grund) {
+        const g = document.createElement("span");
+        g.className = "pebs-sp-grund";
+        g.setAttribute("role", "alert");
+        g.textContent = s.grund;
+        if (k.parentElement) k.parentElement.appendChild(g); // unter die Knopfreihe, nicht zwischen die Knöpfe
+        else k.insertAdjacentElement("afterend", g);
+        k._pebsSpGrund = g;
+      }
+    }
+
+    beenden() {
+      clearTimeout(this.uhr);
+      this.stand = null;
+      this.beobachter?.disconnect();
+      for (const k of this.geaendert) {
+        k._pebsSpGrund?.remove();
+        k._pebsSpMarke?.remove();
+        if (k.isConnected && k._pebsSp) {
+          k.innerHTML = k._pebsSp.html;
+          k.classList.remove("pebs-sp-laeuft", "pebs-sp-ok", "pebs-sp-fehler");
+          k.removeAttribute("aria-busy");
+        }
+        delete k._pebsSp;
+        delete k._pebsSpGrund;
+        delete k._pebsSpMarke;
+      }
+      this.geaendert.clear();
+    }
+  }
+  PebsSpeichern.STIL = `
+    .pebs-sp-laeuft { pointer-events:none; cursor:progress; animation:pebs-sp-blinken .9s ease-in-out infinite; }
+    .pebs-sp-ok { background:var(--success-color, #43a047) !important; border-color:var(--success-color, #43a047) !important; color:#fff !important; }
+    .pebs-sp-fehler { background:var(--error-color, #db4437) !important; border-color:var(--error-color, #db4437) !important; color:#fff !important; }
+    .pebs-sp-marke { display:inline-block; margin-left:8px; padding:1px 8px; border-radius:10px; font-size:.78rem; font-weight:600; vertical-align:middle; }
+    .pebs-sp-grund { display:block; flex-basis:100%; margin-top:4px; color:var(--error-color, #db4437); font-size:.8rem; line-height:1.3; }
+    @keyframes pebs-sp-blinken { 50% { opacity:.35; } }
+    @media (prefers-reduced-motion: reduce) { .pebs-sp-laeuft { animation:none; opacity:.6; } }
+  `;
+
   class BestelllisteCard extends HTMLElement {
+    // Rückmeldung beim Speichern (Knopf blinkt, dann ✓ oder ✗)
+    get _sp() {
+      if (!this.__sp) this.__sp = new PebsSpeichern(this.shadowRoot);
+      return this.__sp;
+    }
+
     constructor() {
       super();
       this.attachShadow({ mode: 'open' });
@@ -1101,12 +1271,13 @@
       }
     }
 
+    // Ergebnis für die Rückmeldung am Knopf: true = gespeichert, false = nicht (Grund steht oben)
     async _saveSettings() {
       const s = this._settings;
-      if (!s || this._busy) return;
+      if (!s || this._busy) return null;
       const tok = String(s.token || '').trim();
       if (tok) {
-        if (!(await this._setToken(tok))) return;
+        if (!(await this._setToken(tok))) return false;
         s.token = '';
         const inp = this.shadowRoot.querySelector('input[data-set="token"]');
         if (inp) inp.value = '';
@@ -1117,16 +1288,17 @@
         this._settings = null;
         this._renderTop();
         this._toast('Start-Schlüssel gespeichert – der Knopf ⟳ startet den Abgleich jetzt sofort.', 'ok', 6000);
-        return;
+        return true;
       }
       const ok = await this._mutateStore((data) => {
         data.einstellungen = { ...(data.einstellungen && typeof data.einstellungen === 'object' ? data.einstellungen : {}), zeitraum: s.zeitraum, personen: pers };
       });
-      if (!ok) return;
+      if (!ok) return false;
       this._settings = null;
       this._touched = false;
       this._applyData(false);
       this._setMsg(tok ? 'Einstellungen und Start-Schlüssel gespeichert' : 'Einstellungen gespeichert', 'ok');
+      return true;
     }
 
     async _delToken() {
@@ -1246,6 +1418,7 @@
         '„Ausgaben netto“ ist bezahlt minus erstattet. Versandkosten stehen als eigene Zeile in der Warengruppe „Versand &amp; Gebühren“.',
         this._kontoDa() && 'Mit peBs Kontoauszüge prüft die Karte bei Stornos, Rücksendungen und Reklamationen, ob das Geld wieder auf dem Konto ist. Sie fragt dafür nur Buchungen der betroffenen Shops ab und speichert davon nichts – eingetragen wird nur, was du mit „Als erstattet eintragen“ bestätigst.',
         'Bestellungen und Korrekturen liegen nur in deinen Dashboards in Home Assistant (und damit im Backup). Die Mails liest allein die Claude-Aufgabe.',
+        '<b>Speichern</b> (Bearbeiten, Einstellungen): Der Knopf blinkt „Wird gespeichert …“. Danach schließt sich das Feld und oben steht „Gespeichert“ – klappt es nicht, bleibt es offen, der Knopf zeigt rot „✗ Nicht gespeichert“ und der Grund steht darunter bzw. oben.',
       ]);
     }
 
@@ -1585,13 +1758,13 @@
 
     async _saveEdit() {
       const ed = this._edit;
-      if (!ed) return;
+      if (!ed) return null;
       const d = ed.draft;
       const eb = parseAmount(d.eb);
-      if (Number.isNaN(eb)) { this._setMsg('Der Erstattungsbetrag ist keine gültige Zahl.', 'error'); return; }
+      if (Number.isNaN(eb)) { this._setMsg('Der Erstattungsbetrag ist keine gültige Zahl.', 'error'); return 'Der Erstattungsbetrag ist keine gültige Zahl.'; }
       const delta = { w: d.w || null, g: d.g || null, n: String(d.n || '').trim() || null, eb };
       EDIT_DATES.forEach(([k]) => { delta[k] = isSet(d[k]) ? d[k] : null; });
-      await this._saveChanges({ [ed.id]: delta }, 'Gespeichert', () => { this._edit = null; });
+      return this._saveChanges({ [ed.id]: delta }, 'Gespeichert', () => { this._edit = null; });
     }
 
     _action(act, el) {
@@ -1612,7 +1785,7 @@
           this._renderTop();
           break;
         case 'set-save':
-          this._saveSettings();
+          this._sp.speichern(el, () => this._saveSettings());
           break;
         case 'edit':
           this._startEdit(el.dataset.id);
@@ -1623,7 +1796,7 @@
           el.parentElement.querySelectorAll('.pchip').forEach((b) => { const on = b === el; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
           break;
         case 'ed-save':
-          this._saveEdit();
+          this._sp.speichern(el, () => this._saveEdit());
           break;
         case 'ed-cancel':
           this._edit = null;
