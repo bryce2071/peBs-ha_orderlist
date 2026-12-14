@@ -5,7 +5,7 @@ from __future__ import annotations
 DOMAIN = "bestellliste"
 NAME = "Bestellliste"
 GERAET = "Bestellliste"
-VERSION = "1.11.0"
+VERSION = "1.12.0"
 
 # Daten: <config>/bestellliste/ (wie in der früheren Pyscript-Fassung)
 ORDNER = "bestellliste"
@@ -54,8 +54,11 @@ DIENSTE = (
     "schluessel_vorbereiten",
     "schluessel_setzen",
     "schluessel_entfernen",
+    "bestellungen",
 )
-NUR_ANTWORT = ("schluessel_vorbereiten",)
+# bestellungen: Zeilen der Liste (mit Korrekturen) für andere Integrationen, z. B. peBs Kontoauszüge (Kategorie von
+# Amazon-Abbuchungen aus der Warengruppe) – nur lesen
+NUR_ANTWORT = ("schluessel_vorbereiten", "bestellungen")
 
 # Frühere Pyscript-Fassung (pyscript/bestellliste.py): solange sie läuft, wartet die Integration
 PYSCRIPT_DIENST = ("pyscript", "bestellliste_abgleich_starten")

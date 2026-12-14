@@ -212,7 +212,57 @@ class BestelllisteKern:
             return await self._schluessel_setzen(daten)
         if name == "schluessel_entfernen":
             return await self._schluessel_entfernen()
+        if name == "bestellungen":
+            return await self._bestellungen(daten)
         raise ServiceValidationError(f"Unbekannter Dienst: {name}")
+
+    # ------------------------------------------------------------ Zeilen für andere Integrationen
+
+    async def _liste_finden(self) -> tuple[str | None, dict[str, Any], dict[str, Any], str | None] | None:
+        """Dashboard mit der Karte (die mit den meisten Zeilen) und die Korrekturen aus ihrem Datenspeicher."""
+        lovelace = self.hass.data.get("lovelace")
+        dashboards = getattr(lovelace, "dashboards", None)
+        if dashboards is None and isinstance(lovelace, dict):
+            dashboards = lovelace.get("dashboards")
+        if not dashboards:
+            return None
+        beste: tuple[str | None, dict[str, Any], int] | None = None
+        for url, dashboard in list(dashboards.items()):
+            try:
+                konfig = await dashboard.async_load(False)
+            except Exception:  # noqa: BLE001 – leere oder fehlerhafte Dashboards überspringen
+                continue
+            for karte in logik.karten_finden(konfig):
+                anzahl = len(karte.get("bestellungen") or [])
+                if beste is None or anzahl > beste[2]:
+                    beste = (url, karte, anzahl)
+        if beste is None:
+            return None
+        url, karte, _ = beste
+        daten_url = karte.get("daten") or None
+        korrekturen: dict[str, Any] = {}
+        if daten_url and daten_url in dashboards:
+            try:
+                speicher_konfig = await dashboards[daten_url].async_load(False)
+            except Exception:  # noqa: BLE001
+                speicher_konfig = {}
+            ablage = (speicher_konfig or {}).get("bestellliste") or {}
+            if isinstance(ablage.get("korrekturen"), dict):
+                korrekturen = ablage["korrekturen"]
+        return url, karte, korrekturen, daten_url
+
+    async def _bestellungen(self, daten: dict[str, Any]) -> dict[str, Any]:
+        """Alle Zeilen der Liste so, wie die Karte sie zeigt (mit Korrekturen) – optional nur ein Shop bzw. ein
+        Zeitraum. Liest nur; die Antwort enthält keine Mails und keinen Start-Schlüssel."""
+        gefunden = await self._liste_finden()
+        if gefunden is None:
+            return {"ok": False, "fehler": "Keine Karte custom:bestellliste-card mit Bestellungen gefunden.",
+                    "bestellungen": []}
+        url, karte, korrekturen, daten_url = gefunden
+        zeilen = logik.zeilen_wirksam(karte.get("bestellungen"), korrekturen)
+        zeilen = logik.zeilen_filtern(zeilen, daten.get("shop"), daten.get("von"), daten.get("bis"))
+        return {"ok": True, "quelle": url, "daten": daten_url, "stand": logik.txt(karte.get("stand"), 30),
+                "anzahl": len(zeilen), "bestellungen": zeilen}
 
     async def _abgleich_starten(self) -> dict[str, Any]:
         if not self._token:

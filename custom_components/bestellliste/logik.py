@@ -245,3 +245,78 @@ def sensor_daten(
         "laufzeit_min": laufzeit_min,
     }
     return wert, attribute
+
+
+# ---------------------------------------------------------------- Zeilen für andere Integrationen
+
+KARTE_TYP = "custom:bestellliste-card"
+# Felder einer Zeile wie in der Karte (i Zeilen-ID, s Shop, o Bestellnummer, d Datum, a Artikel, q Menge, p Preis,
+# g Warengruppe, w Person, v/l/k/r/e/x Datumsangaben zum Status, eb Erstattungsbetrag, n Notiz, src Quelle)
+FELDER = ("i", "s", "o", "d", "a", "q", "p", "g", "w", "v", "l", "k", "r", "e", "eb", "x", "n", "src")
+KORRIGIERBAR = ("w", "g", "v", "l", "k", "r", "e", "eb", "x", "n")  # wie EDITABLE in der Karte
+
+
+def karten_finden(konfig: Any) -> list[dict[str, Any]]:
+    """Alle Karten ``custom:bestellliste-card`` mit Zeilen in einer Dashboard-Konfiguration (auch verschachtelt)."""
+    aus: list[dict[str, Any]] = []
+
+    def gehe(x: Any, tiefe: int) -> None:
+        if tiefe > 20:
+            return
+        if isinstance(x, dict):
+            if x.get("type") == KARTE_TYP and isinstance(x.get("bestellungen"), list):
+                aus.append(x)
+                return
+            for wert in x.values():
+                if isinstance(wert, (dict, list)):
+                    gehe(wert, tiefe + 1)
+        elif isinstance(x, list):
+            for wert in x:
+                if isinstance(wert, (dict, list)):
+                    gehe(wert, tiefe + 1)
+
+    gehe(konfig, 0)
+    return aus
+
+
+def zeilen_wirksam(liste: Any, korrekturen: Any) -> list[dict[str, Any]]:
+    """Zeilen so, wie die Karte sie zeigt: Korrekturen aus dem Datenspeicher überschreiben die Felder (None
+    löscht ein Feld); nur die bekannten Felder."""
+    kor = korrekturen if isinstance(korrekturen, dict) else {}
+    aus: list[dict[str, Any]] = []
+    for roh in liste if isinstance(liste, list) else []:
+        if not isinstance(roh, dict):
+            continue
+        zeile = {k: roh[k] for k in FELDER if k in roh and roh[k] is not None and roh[k] != ""}
+        kennung = roh.get("i")
+        fix = kor.get(str(kennung)) if kennung not in (None, "") else None
+        if isinstance(fix, dict):
+            for k in KORRIGIERBAR:
+                if k not in fix:
+                    continue
+                if fix[k] is None or fix[k] == "":
+                    zeile.pop(k, None)
+                else:
+                    zeile[k] = fix[k]
+            zeile["korrigiert"] = True
+        aus.append(zeile)
+    return aus
+
+
+def zeilen_filtern(zeilen: list[dict[str, Any]], shop: Any = None, von: Any = None, bis: Any = None
+                   ) -> list[dict[str, Any]]:
+    """Optional nur Zeilen eines Shops (Teil des Namens, Groß-/Kleinschreibung egal) und eines Zeitraums."""
+    teil = txt(shop, 60).lower()
+    von_s, bis_s = txt(von, 10), txt(bis, 10)
+    aus = []
+    for z in zeilen:
+        datum = str(z.get("d") or "")[:10]
+        if teil and teil not in str(z.get("s") or "").lower():
+            continue
+        if von_s and datum and datum < von_s:
+            continue
+        if bis_s and datum and datum > bis_s:
+            continue
+        aus.append(z)
+    return aus
+

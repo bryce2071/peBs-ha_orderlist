@@ -105,6 +105,24 @@
     "schluessel_entfernen": {
       "name": "Remove start key",
       "description": "Deletes the stored start key; afterwards the sync only runs on schedule."
+    },
+    "bestellungen": {
+      "name": "Read orders",
+      "description": "For other integrations (e.g. peBs Kontoauszüge): all rows of the list as the card shows them – including your corrections. Read only. Response: ok, quelle (dashboard), daten (data store), stand, anzahl, bestellungen.",
+      "fields": {
+        "shop": {
+          "name": "Shop",
+          "description": "Optional: only rows of this shop (part of the name, e.g. „Amazon“)."
+        },
+        "von": {
+          "name": "From",
+          "description": "Optional: order date from."
+        },
+        "bis": {
+          "name": "To",
+          "description": "Optional: order date to."
+        }
+      }
     }
   }
 }

@@ -105,6 +105,24 @@
     "schluessel_entfernen": {
       "name": "Start-Schlüssel entfernen",
       "description": "Löscht den gespeicherten Start-Schlüssel; danach läuft der Abgleich nur noch planmäßig."
+    },
+    "bestellungen": {
+      "name": "Bestellungen lesen",
+      "description": "Für andere Integrationen (z. B. peBs Kontoauszüge): alle Zeilen der Liste so, wie die Karte sie zeigt – mit deinen Korrekturen. Nur lesen. Antwort: ok, quelle (Dashboard), daten (Datenspeicher), stand, anzahl, bestellungen.",
+      "fields": {
+        "shop": {
+          "name": "Shop",
+          "description": "Optional: nur Zeilen dieses Shops (Teil des Namens, z. B. „Amazon“)."
+        },
+        "von": {
+          "name": "Von",
+          "description": "Optional: Bestelldatum ab."
+        },
+        "bis": {
+          "name": "Bis",
+          "description": "Optional: Bestelldatum bis."
+        }
+      }
     }
   }
 }

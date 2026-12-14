@@ -26,6 +26,7 @@ So richtest du sie ein:
 | `<PERSONEN_REGELN>` | feste Zuordnungen für `w` – oder den Punkt streichen | Smart Home → "Anna"; Tierbedarf → "Familie" |
 | `<EIGENE_AUSSCHLUESSE>` | was zusätzlich nicht in die Liste soll – oder streichen | der Handyvertrag der Eltern |
 | `<ABO_ANBIETER>` | deine Abos und Verträge mit fester Schreibweise | siehe Beispiele in Schritt 4 |
+| `<AMAZON_KONTEN>` | weitere Amazon-Konten, deren Mails an dich weitergeleitet werden (Empfängeradresse → Shop-Name) – oder „keine“ | anna@example.org → Amazon (Anna) |
 
 Die Werkzeugnamen (`mcp__Gmail__…`, `mcp__ha-mcp__…`) passen zu Connectoren namens „Gmail“ und „ha-mcp“.
 Heißen sie bei dir anders, Schritt 0 anpassen. Schritt 0 mit dem „Acknowledgment key“ ist nur nötig, wenn
@@ -62,13 +63,13 @@ b) Andere Shops: `-from:amazon.de subject:(Bestellbestätigung OR Bestellung OR 
 c) Abos und Verträge: Rechnungs- und Zahlungsmails der Anbieter aus Schritt 4 und neuer Anbieter (Rechnung, Beleg, Zahlungsbestätigung, receipt, invoice, „Abo verlängert“), Google-Play-Belege (googleplay-noreply@google.com: Abo oder Einzelkauf).
 
 ## 3. Nicht aufnehmen
-Tanken, Laden, Maut, Parken; Geldanlagen; PayPal-Zahlungen an Privatpersonen; Kassen- und Apothekenleistungen ohne Preis (Rezept, Abholung über die Krankenkasse); Gratis-Produkttests und Gratis-Probeabos (0 €); Dienstleistungen vor Ort; Einkäufe im Laden und Kartenumsätze ohne Bestellung (z. B. Zahlungsmeldungen der Bank, Bezahl-Apps von Supermärkten); an dich weitergeleitete Bestellungen anderer; Newsletter und Werbung; <EIGENE_AUSSCHLUESSE>.
+Tanken, Laden, Maut, Parken; Geldanlagen; PayPal-Zahlungen an Privatpersonen; Kassen- und Apothekenleistungen ohne Preis (Rezept, Abholung über die Krankenkasse); Gratis-Produkttests und Gratis-Probeabos (0 €); Dienstleistungen vor Ort; Einkäufe im Laden und Kartenumsätze ohne Bestellung (z. B. Zahlungsmeldungen der Bank, Bezahl-Apps von Supermärkten); an dich weitergeleitete Bestellungen anderer (außer aus den Amazon-Konten in <AMAZON_KONTEN>); Newsletter und Werbung; <EIGENE_AUSSCHLUESSE>.
 
 ## 4. Zeilen bilden (eine Zeile je Artikel bzw. je Abbuchung)
 Felder: s Shop · o Bestellnr. · d Bestelldatum JJJJ-MM-TT · a Artikel · q Menge · p Zeilenpreis brutto in EUR (Menge × Einzelpreis, Zahl mit Punkt) · g Warengruppe · v versendet · l geliefert · x storniert · r zurückgesendet · e erstattet · eb Erstattungsbetrag · n Notiz (optional) · w Person (nur nach den Regeln unten) · src = "automatisch" · m = Gmail-Message-ID der Mail, aus der die Zeile stammt (Pflicht bei jeder neuen Zeile; alle Zeilen aus derselben Mail haben dasselbe m).
 - a kurz und sprechend: Marke + Produkt + wichtigste Angabe (z. B. „Anker 737 Powerbank 24.000 mAh“, „SONOFF SNZB-02LD Zigbee-Temperatursensor“), keine Werbetexte.
 - Versandkosten/Gebühren als eigene Zeile „Versandkosten“ mit g „Versand & Gebühren“. Rabatte/Gutscheine bei Amazon als Zeile „Rabatt“ mit negativem Preis, sonst im Zeilenpreis mit Notiz „inkl. … Rabatt“ (bei mehreren Artikeln anteilig).
-- s: Amazon = „Amazon“; sonst kurzer Händlername ohne Rechtsform (wie in der Mail bzw. im PayPal-Beleg).
+- s: Amazon = „Amazon“; sonst kurzer Händlername ohne Rechtsform (wie in der Mail bzw. im PayPal-Beleg). Weitere Amazon-Konten (Mails aus dem Postfach einer anderen Person, an dich weitergeleitet – Empfänger ist deren Adresse): s = „Amazon (<Name>)“ nach <AMAZON_KONTEN> (z. B. „anna@example.org → Amazon (Anna)“); ohne Eintrag dort s = „Amazon“.
 - g genau eine aus: Smart Home · Elektronik & Computer · Haushalt & Wohnen · Werkzeug & Baumarkt · Garten · Pool · Auto & Mobilität · Kleidung & Schuhe · Drogerie & Gesundheit · Lebensmittel & Getränke · Medien & Software · Freizeit, Sport & Spiel · Büro & Schreibwaren · Aquaristik & Tierbedarf · Abos & Verträge · Versand & Gebühren · Sonstiges. Hinweise: Smart Home = Zigbee/Matter/Thread/WLAN-Geräte, Sensoren, smarte Schalter und Lampen; Pool = alles für den Pool (Chemie, Filter, Zubehör); Garten = Rasen, Pflanzen, Gartengeräte; Essensbestellungen = Lebensmittel & Getränke; Aquaristik & Tierbedarf auch für Kleintierbedarf.
 - Personen w – nur diese Regeln, sonst w weglassen: <PERSONEN_REGELN>.
 - Neue Bestellungen: v und l nur setzen, wenn eine Versand- bzw. Zustellmail vorliegt.

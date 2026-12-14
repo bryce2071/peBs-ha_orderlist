@@ -46,7 +46,7 @@
  * (gleicher Betrag, bis 90 Tage danach) und zeigt, ob das Geld zurück ist, noch fehlt oder gar nicht abgebucht wurde.
  */
 (() => {
-  const VERSION = '1.11.0';
+  const VERSION = '1.12.0';
   const HERKUNFT = 'peBs Bestellliste';
   const inHA = () => !!document.querySelector('home-assistant');
   const TAG = 'bestellliste-card';
@@ -3071,6 +3071,8 @@
         '„Ausgaben netto“ ist bezahlt minus erstattet. Versandkosten stehen als eigene Zeile in der Warengruppe „Versand &amp; Gebühren“.',
         this._kontoDa() && 'Mit peBs Kontoauszüge prüft die Karte bei Stornos, Rücksendungen und Reklamationen, ob das Geld wieder auf dem Konto ist. Sie fragt dafür nur Buchungen der betroffenen Shops ab und speichert davon nichts – eingetragen wird nur, was du mit „Als erstattet eintragen“ bestätigst.',
         'Bestellungen und Korrekturen liegen nur in deinen Dashboards in Home Assistant (und damit im Backup). Die Mails liest allein die Claude-Aufgabe.',
+        '<b>Kategorien im Konto (neu in 1.12):</b> peBs Kontoauszüge holt sich die Zeilen dieser Liste (Dienst <code>bestellliste.bestellungen</code>, nur lesen) und ordnet Amazon-Abbuchungen und -Erstattungen über die Bestellnummer bzw. Betrag und Datum der passenden Bestellung zu. Die Buchung bekommt dann die Kategorie ihrer Warengruppe – Finanzguru kennt bei Amazon nur den Händler. Änderst du hier eine Warengruppe, übernehmen die Kontoauszüge das nach etwa zwei Minuten.',
+        '<b>Zweites Amazon-Konto:</b> Bestellungen aus einem weiteren Amazon-Konto (z. B. dem der Partnerin) als eigener Shop mit „Amazon“ im Namen eintragen, etwa „Amazon (2. Konto)“. In der Übersicht steht es als eigener Shop; die Kontoauszüge behandeln jeden Shop mit „Amazon“ im Namen wie Amazon.',
         '<b>Speichern</b> (Bearbeiten, Einstellungen): Der Knopf blinkt „Wird gespeichert …“. Danach schließt sich das Feld und oben steht „Gespeichert“ – klappt es nicht, bleibt es offen, der Knopf zeigt rot „✗ Nicht gespeichert“ und der Grund steht darunter bzw. oben.',
         '<b>Markieren und kopieren:</b> Texte und Zahlen lange antippen (Handy, Tablet) oder mit der Maus ziehen bzw. doppelt klicken – dann wie gewohnt kopieren. Solange etwas markiert ist, aktualisiert sich die Karte nicht, damit die Markierung bleibt; danach holt sie es nach.',
         '<b>Weitergeben und fragen:</b> Unter jeder aufgeklappten Bestellung und unter der Übersicht stehen <b>Kopieren</b>, <b>Teilen</b>, <b>Als Aufgabe</b> und <b>Claude fragen</b>. Kopiert und geteilt wird, was dort zu sehen ist; Teilen schickt es an eine App (in der Android-App von Home Assistant „Teilen mit …“, dort „Nur einmal“ wählen), Als Aufgabe öffnet das Formular von peBs Familienaufgaben vorausgefüllt (Tag #Einkaufen, z. B. „Beim Shop nach der Erstattung fragen“), Claude fragen schickt die Frage samt Text an den peBs Assistenten – die Antwort steht darunter.',

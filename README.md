@@ -35,6 +35,14 @@ its API trigger. German user interface.*
   abgebucht – keine Erstattung nötig“. Dazu die Filter **„Erstattung fehlt laut Konto“** und **„Erstattung
   auf dem Konto, nicht eingetragen“** und die Kachel „Fehlt laut Konto“. Die Karte fragt nur Buchungen der
   betroffenen Shops ab (Dienst `pebs_kontoauszuege.buchungen`, ohne Umbuchungen) und speichert davon nichts.
+- **Kategorien im Konto** (mit [peBs Kontoauszüge](https://github.com/bryce2071/peBs-kontoauszuege) ab 1.14):
+  Die Kontoauszüge lesen die Zeilen dieser Liste über den Dienst `bestellliste.bestellungen` und ordnen
+  Amazon-Abbuchungen und -Erstattungen über die Bestellnummer im Verwendungszweck bzw. über Betrag und Datum der
+  passenden Bestellung zu. Die Buchung bekommt die Kategorie ihrer Warengruppe – Finanzguru kennt bei Amazon nur
+  den Händler. Eine hier geänderte Warengruppe übernehmen die Kontoauszüge nach etwa zwei Minuten.
+- **Mehrere Amazon-Konten:** Bestellungen eines weiteren Amazon-Kontos (z. B. der Partnerin) als eigener Shop mit
+  „Amazon“ im Namen, etwa `Amazon (2. Konto)`. Die Übersicht zeigt ihn als eigenen Shop; die Kontoauszüge behandeln
+  jeden Shop mit „Amazon“ im Namen wie Amazon.
 - **Sensor** `sensor.bestellliste_abgleich` für eigene Automationen.
 
 ## So spielt alles zusammen
@@ -203,6 +211,7 @@ actions:
 | `bestellliste.schluessel_vorbereiten` | nur für die Karte: Einmalschlüssel für die verschlüsselte Token-Eingabe |
 | `bestellliste.schluessel_setzen` | nur für die Karte: Start-Schlüssel speichern (`id`, `wert` = Base64 von Token XOR Einmalschlüssel) |
 | `bestellliste.schluessel_entfernen` | Start-Schlüssel löschen |
+| `bestellliste.bestellungen` | für andere Integrationen (z. B. peBs Kontoauszüge), nur lesen: alle Zeilen so, wie die Karte sie zeigt (Korrekturen aus dem Datenspeicher eingerechnet), optional nur `shop` (Teil des Namens) und Zeitraum `von`/`bis`; Antwort `ok`, `quelle` (Dashboard mit der Karte), `daten` (Datenspeicher), `stand`, `anzahl`, `bestellungen` |
 
 ## Datenschutz und Sicherheit
 

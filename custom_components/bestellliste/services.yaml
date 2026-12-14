@@ -36,3 +36,16 @@ schluessel_setzen:
         text:
 
 schluessel_entfernen:
+
+bestellungen:
+  fields:
+    shop:
+      example: Amazon
+      selector:
+        text:
+    von:
+      selector:
+        date:
+    bis:
+      selector:
+        date:
