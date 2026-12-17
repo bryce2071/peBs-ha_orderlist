@@ -5,7 +5,7 @@ from __future__ import annotations
 DOMAIN = "bestellliste"
 NAME = "Bestellliste"
 GERAET = "Bestellliste"
-VERSION = "1.12.0"
+VERSION = "1.13.0"
 
 # Daten: <config>/bestellliste/ (wie in der früheren Pyscript-Fassung)
 ORDNER = "bestellliste"
