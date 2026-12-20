@@ -123,6 +123,16 @@
           "description": "Optional: Bestelldatum bis."
         }
       }
+    },
+    "verbund_suchen": {
+      "name": "Verbund: Bestellungen suchen",
+      "description": "Für die Zentrale im peBs Assistenten (peBs-Verbund): Bestellungen zu Bezügen anderer Integrationen, z. B. bestellnr:… – liest nur.",
+      "fields": {
+        "bezuege": {
+          "name": "Bezüge",
+          "description": "Liste wie [\"bestellnr:302-0000000-0000000\"]."
+        }
+      }
     }
   }
 }

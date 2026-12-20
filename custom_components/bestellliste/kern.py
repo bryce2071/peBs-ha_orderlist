@@ -55,6 +55,8 @@ from .const import (
     STATUS_DATEI,
     TAKT_MIN,
     TOKEN_DATEI,
+    VERBUND_KARTE,
+    VERBUND_NAME,
     VERSION,
 )
 
@@ -214,6 +216,8 @@ class BestelllisteKern:
             return await self._schluessel_entfernen()
         if name == "bestellungen":
             return await self._bestellungen(daten)
+        if name == "verbund_suchen":
+            return await self._verbund_suchen(daten)
         raise ServiceValidationError(f"Unbekannter Dienst: {name}")
 
     # ------------------------------------------------------------ Zeilen für andere Integrationen
@@ -263,6 +267,17 @@ class BestelllisteKern:
         zeilen = logik.zeilen_filtern(zeilen, daten.get("shop"), daten.get("von"), daten.get("bis"))
         return {"ok": True, "quelle": url, "daten": daten_url, "stand": logik.txt(karte.get("stand"), 30),
                 "anzahl": len(zeilen), "bestellungen": zeilen}
+
+    async def _verbund_suchen(self, daten: dict[str, Any]) -> dict[str, Any]:
+        """peBs-Verbund (ab 1.14.0): Bestellungen zu Bezügen anderer Integrationen (bestellnr:…) für die Zentrale im
+        peBs Assistenten – liest nur."""
+        gefunden = await self._liste_finden()
+        if gefunden is None:
+            return {"ok": True, "name": VERBUND_NAME, "karte": VERBUND_KARTE, "treffer": []}
+        _url, karte, korrekturen, _daten_url = gefunden
+        zeilen = logik.zeilen_wirksam(karte.get("bestellungen"), korrekturen)
+        return {"ok": True, "name": VERBUND_NAME, "karte": VERBUND_KARTE,
+                "treffer": logik.verbund_suchen(zeilen, daten.get("bezuege"), VERBUND_KARTE)}
 
     async def _abgleich_starten(self) -> dict[str, Any]:
         if not self._token:

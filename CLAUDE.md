@@ -21,3 +21,13 @@
 - Von selbst rollt die Karte nur über `PebsPosition.zeigen(el)`: nur so weit, dass der Anfang zu sehen ist
   (`{ ganz: true }`: das ganze Element, wenn es passt) – kein `scrollIntoView` mit `block: "start"`/`"center"`, nie von
   selbst ganz nach oben. `{ oben: true }` nur für Sprünge aus einer anderen Karte (Link mit Parameter).
+
+## peBs-Verbund (ab 1.14.0)
+
+- Zentrale im peBs Assistenten (ab 1.69.0, Beschreibung dort in `docs/verbund.md`). Dienst hier: `verbund_suchen`
+  (nur Antwort, `kern._verbund_suchen` → `logik.verbund_suchen`): Bezüge `bestellnr:<Nummer>` → je Bestellung ein
+  Treffer (titel, text mit Shop, Datum, Summe ohne Stornos, Stand; `link` {karte, parameter {pebs_suche}}). So zeigen
+  Hinweise in peBs Kontoauszüge die passende Bestellung. Liest nur die Zeilen der Karte (mit Korrekturen), keine Mails.
+- Karte: gemeinsamer Baustein `PebsVerbund` (gleich in allen peBs-Karten, nach „Weitergeben“) in aufgeklappten
+  Bestellungen mit Nummer (`.o-verbund`, Bezug `bestellnr:<Nr>`). Sprung `?pebs_suche=<Nummer>` (`_sprungLesen`, auch
+  bei `location-changed`): Liste mit dieser Suche, Filter leer, `PebsPosition.zeigen(…, { oben: true })`.

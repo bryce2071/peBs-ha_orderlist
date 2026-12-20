@@ -5,7 +5,7 @@ from __future__ import annotations
 DOMAIN = "bestellliste"
 NAME = "Bestellliste"
 GERAET = "Bestellliste"
-VERSION = "1.13.0"
+VERSION = "1.14.0"
 
 # Daten: <config>/bestellliste/ (wie in der früheren Pyscript-Fassung)
 ORDNER = "bestellliste"
@@ -55,10 +55,15 @@ DIENSTE = (
     "schluessel_setzen",
     "schluessel_entfernen",
     "bestellungen",
+    "verbund_suchen",
 )
+# peBs-Verbund (ab 1.14.0): Zentrale im peBs Assistenten (docs/verbund.md im Repo peBs-Assistent) – Bestellungen zu
+# Bezügen anderer Integrationen (bestellnr:…), z. B. unter einem Hinweis in peBs Kontoauszüge
+VERBUND_NAME = "peBs Bestellliste"
+VERBUND_KARTE = "custom:bestellliste-card"
 # bestellungen: Zeilen der Liste (mit Korrekturen) für andere Integrationen, z. B. peBs Kontoauszüge (Kategorie von
 # Amazon-Abbuchungen aus der Warengruppe) – nur lesen
-NUR_ANTWORT = ("schluessel_vorbereiten", "bestellungen")
+NUR_ANTWORT = ("schluessel_vorbereiten", "bestellungen", "verbund_suchen")
 
 # Frühere Pyscript-Fassung (pyscript/bestellliste.py): solange sie läuft, wartet die Integration
 PYSCRIPT_DIENST = ("pyscript", "bestellliste_abgleich_starten")

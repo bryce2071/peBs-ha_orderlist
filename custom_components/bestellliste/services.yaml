@@ -49,3 +49,9 @@ bestellungen:
     bis:
       selector:
         date:
+verbund_suchen:
+  fields:
+    bezuege:
+      example: '["bestellnr:302-0000000-0000000"]'
+      selector:
+        object:

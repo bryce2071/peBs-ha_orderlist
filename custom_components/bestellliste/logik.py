@@ -320,3 +320,42 @@ def zeilen_filtern(zeilen: list[dict[str, Any]], shop: Any = None, von: Any = No
         aus.append(z)
     return aus
 
+
+
+# ---------------------------------------------------------------- peBs-Verbund (ab 1.14.0)
+
+def _nr_norm(t: Any) -> str:
+    return re.sub(r"\s+", "", str(t or "")).upper()
+
+
+def verbund_suchen(zeilen: list[dict[str, Any]], bezuege: Any, karte: str) -> list[dict[str, Any]]:
+    """Bestellungen zu Bezügen „bestellnr:<Nummer>“ anderer Integrationen – je Bestellung ein Treffer mit Artikeln,
+    Shop, Datum, Summe und Stand (storniert, zurückgesendet, reklamiert, erstattet)."""
+    gesucht: dict[str, str] = {}
+    for b in bezuege if isinstance(bezuege, list) else []:
+        art, _, wert = str(b or "").partition(":")
+        if art.strip().lower() == "bestellnr" and len(_nr_norm(wert)) >= 5:
+            gesucht[_nr_norm(wert)] = f"bestellnr:{wert.strip()}"
+    if not gesucht:
+        return []
+    je_nr: dict[str, list[dict[str, Any]]] = {}
+    for z in zeilen:
+        nr = _nr_norm(z.get("o"))
+        if nr in gesucht:
+            je_nr.setdefault(nr, []).append(z)
+    aus = []
+    for nr, zs in je_nr.items():
+        artikel = [txt(z.get("a"), 80) for z in zs if z.get("a")]
+        summe = sum(float(z.get("p") or 0) for z in zs if not z.get("x"))
+        stand = sorted({w for z in zs for k, w in (("x", "storniert"), ("r", "zurückgesendet"), ("k", "reklamiert"),
+                                                     ("e", "erstattet")) if z.get(k)})
+        datum = min((str(z.get("d") or "") for z in zs if z.get("d")), default="")
+        teile = [txt(zs[0].get("s"), 40), f"bestellt am {datum[8:10]}.{datum[5:7]}.{datum[:4]}" if len(datum) >= 10 else "",
+                 f"{summe:.2f} €".replace(".", ","), ", ".join(stand)]
+        aus.append({"art": "bestellung", "id": nr,
+                    "titel": f"Bestellung {nr}: {artikel[0] if artikel else ''}"
+                             + (f" (+{len(artikel) - 1})" if len(artikel) > 1 else ""),
+                    "text": " · ".join(t for t in teile if t) + (("\n" + "; ".join(artikel[1:6])) if len(artikel) > 1 else ""),
+                    "datum": datum[:10] or None, "betrag": round(summe, 2), "bezug": gesucht[nr], "stark": True,
+                    "link": {"karte": karte, "parameter": {"pebs_suche": nr}}})
+    return aus[:25]
